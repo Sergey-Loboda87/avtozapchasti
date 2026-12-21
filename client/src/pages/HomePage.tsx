@@ -1,0 +1,148 @@
+import { useMemo } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { api } from '../api';
+import { Filters, type FilterValues } from '../components/Filters';
+import { Pagination } from '../components/Pagination';
+import { PartTypes } from '../components/PartTypes';
+import { ProductCard } from '../components/ProductCard';
+import { VinInput } from '../components/VinInput';
+import { useAsync } from '../hooks';
+import { flattenCategories, plural } from '../utils';
+
+export function HomePage() {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const values: FilterValues = useMemo(
+    () => ({
+      q: searchParams.get('q') ?? '',
+      categoryId: searchParams.get('categoryId') ? Number(searchParams.get('categoryId')) : null,
+      brandId: searchParams.get('brandId') ? Number(searchParams.get('brandId')) : null,
+      priceMin: searchParams.get('priceMin') ?? '',
+      priceMax: searchParams.get('priceMax') ?? '',
+      inStock: searchParams.get('inStock') === '1',
+      sort: searchParams.get('sort') ?? 'default',
+    }),
+    [searchParams],
+  );
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+
+  const refs = useAsync(async () => {
+    const [categories, brands] = await Promise.all([api.categories(), api.brands()]);
+    return { categories: flattenCategories(categories.items), categoryTree: categories.items, brands: brands.items };
+  }, 'refs');
+
+  const queryKey = searchParams.toString();
+  const products = useAsync(() => {
+    const sp = new URLSearchParams(queryKey);
+    return api.products({
+      q: sp.get('q') ?? undefined,
+      categoryId: sp.get('categoryId') ? Number(sp.get('categoryId')) : null,
+      brandId: sp.get('brandId') ? Number(sp.get('brandId')) : null,
+      priceMin: sp.get('priceMin') !== null && sp.get('priceMin') !== '' ? Number(sp.get('priceMin')) : null,
+      priceMax: sp.get('priceMax') !== null && sp.get('priceMax') !== '' ? Number(sp.get('priceMax')) : null,
+      inStock: sp.get('inStock') === '1',
+      sort: sp.get('sort') ?? undefined,
+      page: Math.max(1, Number(sp.get('page')) || 1),
+      limit: 24,
+    });
+  }, queryKey);
+
+  const updateParams = (patch: Partial<FilterValues> & { page?: number }) => {
+    const next = new URLSearchParams(searchParams);
+    const merged: Record<string, unknown> = { ...values, ...patch };
+    for (const key of ['q', 'categoryId', 'brandId', 'priceMin', 'priceMax', 'sort']) {
+      const v = merged[key];
+      if (v === null || v === undefined || v === '' || (key === 'sort' && v === 'default')) next.delete(key);
+      else next.set(key, String(v));
+    }
+    if (merged.inStock) next.set('inStock', '1');
+    else next.delete('inStock');
+    const nextPage = patch.page ?? (Object.keys(patch).some((k) => k !== 'page') ? 1 : page);
+    if (nextPage > 1) next.set('page', String(nextPage));
+    else next.delete('page');
+    setSearchParams(next, { replace: false });
+  };
+
+  const data = products.data;
+
+  return (
+    <div>
+      <section className="hero">
+        <div className="hero__text">
+          <h1>Запчасти для вашего автомобиля — точно и быстро</h1>
+          <p>
+            Подберите детали по VIN-коду или выберите марку, модель и модификацию. В результатах видно, почему запчасть
+            подходит: по VIN-префиксу или по модификации.
+          </p>
+          <div className="hero__actions">
+            <Link to="/selection" className="btn btn--secondary">
+              Подбор по марке и модели →
+            </Link>
+          </div>
+        </div>
+        <div className="hero__vin card card--flat">
+          <h2>Подбор по VIN</h2>
+          <VinInput onSearch={(vin) => navigate(`/selection?vin=${encodeURIComponent(vin)}`)} />
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="catalog-title">
+        <div className="section__head">
+          <h2 id="catalog-title">Каталог запчастей</h2>
+          {data && (
+            <span className="muted">
+              {data.total} {plural(data.total, 'товар', 'товара', 'товаров')}
+            </span>
+          )}
+        </div>
+
+        <PartTypes
+          categories={refs.data?.categoryTree ?? []}
+          activeId={values.categoryId}
+          onSelect={(categoryId) => updateParams({ categoryId })}
+        />
+
+        <Filters
+          values={values}
+          categories={refs.data?.categories ?? []}
+          brands={refs.data?.brands ?? []}
+          onChange={(patch) => updateParams(patch)}
+        />
+
+        {products.error && (
+          <div className="alert alert--error" role="alert">
+            {products.error}{' '}
+            <button type="button" className="btn btn--ghost btn--sm" onClick={products.reload}>
+              Повторить
+            </button>
+          </div>
+        )}
+
+        {products.loading && !data && <div className="loading">Загрузка каталога…</div>}
+
+        {data && data.items.length === 0 && (
+          <div className="empty-state">
+            Ничего не найдено. Измените поисковый запрос или сбросьте фильтры.
+            {values.q && (
+              <div className="muted" style={{ marginTop: 8 }}>
+                По запросу «{values.q}» товаров нет.
+              </div>
+            )}
+          </div>
+        )}
+
+        {data && data.items.length > 0 && (
+          <>
+            <div className={`grid${products.loading ? ' grid--loading' : ''}`}>
+              {data.items.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+            <Pagination page={data.page} pages={data.pages} onChange={(p) => updateParams({ page: p })} />
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

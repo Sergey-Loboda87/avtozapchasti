@@ -1,0 +1,19 @@
+node_modules/
+dist/
+*.log
+.env
+.env.local
+server/data/
+server/storage/uploads/*
+server/storage/tmp/*
+!server/storage/uploads/.gitkeep
+!server/storage/tmp/.gitkeep
+coverage/
+.DS_Store
+Thumbs.db
+
+# прайс-лист пользователя (рабочие данные, не для git)
+/Остаток_V2.xls
+
+# артефакты сборки TypeScript
+*.tsbuildinfo
