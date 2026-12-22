@@ -1,6 +1,7 @@
 import type { Db, Queryable } from '../db.js';
 import { HttpError } from '../errors.js';
-import type { ModInfo, Product } from '../types.js';
+import type { ModInfo, Product, SelectionProduct } from '../types.js';
+import { normalizeOemNumber } from './oemRefs.js';
 
 export const PRODUCT_SELECT = `
   SELECT p.id, p.article, p.name,
@@ -67,7 +68,13 @@ export function buildProductFilters(q: ProductQuery, params: unknown[]): string[
   };
   if (q.q && q.q.trim()) {
     const p = add(`%${escapeLike(q.q.trim())}%`);
-    where.push(`(p.article ILIKE ${p} ESCAPE '\\' OR p.name ILIKE ${p} ESCAPE '\\' OR COALESCE(p.oem_number, '') ILIKE ${p} ESCAPE '\\')`);
+    let oemClause = '';
+    const oemNorm = normalizeOemNumber(q.q);
+    if (oemNorm.length >= 4) {
+      const pn = add(`%${oemNorm}%`);
+      oemClause = ` OR EXISTS (SELECT 1 FROM product_oem_refs r WHERE r.product_id = p.id AND r.oem_number_norm LIKE ${pn})`;
+    }
+    where.push(`(p.article ILIKE ${p} ESCAPE '\\' OR p.name ILIKE ${p} ESCAPE '\\' OR COALESCE(p.oem_number, '') ILIKE ${p} ESCAPE '\\'${oemClause})`);
   }
   if (q.categoryId) {
     const p = add(q.categoryId);
@@ -133,7 +140,114 @@ export interface ProductDetail extends Product {
   applicability: {
     mods: (ModInfo & { applicabilityId: number; priority: number })[];
     vinRanges: { id: number; prefix: string; prefixTo: string | null; priority: number }[];
+    chassisCodes: { id: number; chassisCode: string; priority: number; source: string }[];
   };
+  /** OEM- и кросс-номера товара (из oem_number, артикула, наименования, описания) */
+  oemNumbers: { oemNumber: string; source: string }[];
+}
+
+export interface OemSearchResult {
+  query: string;
+  normalized: string;
+  total: number;
+  items: SelectionProduct[];
+}
+
+export interface PartSuggestion {
+  name: string;
+  count: number;
+}
+
+/**
+ * Подсказки для поля «Наименование запчасти» — список видов запчастей (категорий) каталога
+ * с количеством товаров. Пустой запрос возвращает самые крупные виды.
+ */
+export async function suggestPartNames(db: Queryable, rawQuery: string, limit = 40): Promise<{ items: PartSuggestion[] }> {
+  const words = String(rawQuery ?? '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .split(/[^a-zа-я0-9]+/i)
+    .filter((w) => w.length >= 2)
+    .map((w) => w.slice(0, Math.min(5, w.length)));
+  const tree = await listCategoryTree(db);
+  const items: PartSuggestion[] = [];
+  const walk = (nodes: CategoryNode[]) => {
+    for (const node of nodes) {
+      const name = String(node.name);
+      const norm = name.toLowerCase().replace(/ё/g, 'е');
+      if (!words.length || words.every((w) => norm.includes(w))) {
+        if (node.productCount > 0) items.push({ name, count: node.productCount });
+      }
+      if (node.children.length) walk(node.children);
+    }
+  };
+  walk(tree);
+  items.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ru'));
+  return { items: items.slice(0, limit) };
+}
+
+/**
+ * Поиск товаров по OEM-номеру или кросс-номеру (аналогу), найденному в оригинальном каталоге
+ * по номеру кузова. Ищет по product_oem_refs без учёта дефисов/пробелов: точное совпадение,
+ * затем начинающиеся с введённого номера, затем вхождение (от 5 символов).
+ */
+export async function searchProductsByOem(db: Queryable, rawQuery: string, limit = 100): Promise<OemSearchResult> {
+  const query = String(rawQuery ?? '').trim();
+  const normalized = normalizeOemNumber(query);
+  if (normalized.length < 4) {
+    throw new HttpError(400, 'Введите OEM-номер или кросс-номер (не менее 4 символов: буквы и цифры)', undefined, 'INVALID_OEM');
+  }
+  if (normalized.length > 40) throw new HttpError(400, 'Слишком длинный OEM-номер', undefined, 'INVALID_OEM');
+
+  const refs = await db.query<{ productId: number; oemNumber: string; rank: number }>(
+    `SELECT r.product_id AS "productId", r.oem_number AS "oemNumber",
+            CASE WHEN r.oem_number_norm = $1 THEN 0 WHEN r.oem_number_norm LIKE $1 || '%' THEN 1 ELSE 2 END AS rank
+     FROM product_oem_refs r
+     WHERE r.oem_number_norm = $1
+        OR r.oem_number_norm LIKE $1 || '%'
+        OR (length($1) >= 5 AND r.oem_number_norm LIKE '%' || $1 || '%')
+     ORDER BY rank, r.oem_number`,
+    [normalized],
+  );
+  if (!refs.rows.length) return { query, normalized, total: 0, items: [] };
+
+  const byProduct = new Map<number, { rank: number; numbers: string[] }>();
+  for (const r of refs.rows) {
+    const entry = byProduct.get(r.productId);
+    if (!entry) byProduct.set(r.productId, { rank: r.rank, numbers: [r.oemNumber] });
+    else {
+      if (r.rank < entry.rank) entry.rank = r.rank;
+      if (!entry.numbers.includes(r.oemNumber)) entry.numbers.push(r.oemNumber);
+    }
+  }
+  const picked = [...byProduct.entries()].slice(0, limit);
+  const ids = picked.map(([id]) => id);
+  const rows = await db.query(`${PRODUCT_SELECT} WHERE p.id = ANY($1::int[])`, [ids]);
+  const productById = new Map(rows.rows.map((r) => [r.id, mapProduct(r)]));
+
+  const items: SelectionProduct[] = [];
+  for (const [id, entry] of picked) {
+    const product = productById.get(id);
+    if (!product) continue;
+    items.push({
+      ...product,
+      match: {
+        source: 'oem',
+        priority: 0,
+        oemNumber: entry.numbers[0] ?? null,
+        oemNumbers: entry.numbers.slice(0, 10),
+      },
+    });
+  }
+  items.sort((a, b) => {
+    const ra = byProduct.get(a.id)!.rank;
+    const rb = byProduct.get(b.id)!.rank;
+    if (ra !== rb) return ra - rb;
+    const s = Number(b.stock > 0) - Number(a.stock > 0);
+    if (s) return s;
+    return a.name.localeCompare(b.name, 'ru');
+  });
+  return { query, normalized, total: items.length, items };
 }
 
 export async function getProductDetail(db: Queryable, id: number): Promise<ProductDetail | null> {
@@ -160,9 +274,24 @@ export async function getProductDetail(db: Queryable, id: number): Promise<Produ
      ORDER BY vin_prefix, vin_prefix_to`,
     [id],
   );
+  const chassisRows = await db.query(
+    `SELECT id, chassis_code AS "chassisCode", priority, source
+     FROM product_car_applicability
+     WHERE product_id = $1 AND chassis_code IS NOT NULL
+     ORDER BY chassis_code`,
+    [id],
+  );
+  const oemRows = await db.query(
+    `SELECT oem_number AS "oemNumber", source
+     FROM product_oem_refs
+     WHERE product_id = $1
+     ORDER BY CASE WHEN source = 'oem' THEN 0 ELSE 1 END, oem_number`,
+    [id],
+  );
 
   return {
     ...product,
+    oemNumbers: oemRows.rows.map((r) => ({ oemNumber: r.oemNumber, source: r.source })),
     applicability: {
       mods: modRows.rows.map((r) => ({
         applicabilityId: r.applicabilityId,
@@ -179,6 +308,7 @@ export async function getProductDetail(db: Queryable, id: number): Promise<Produ
         otherSpecs: r.otherSpecs,
       })),
       vinRanges: vinRows.rows.map((r) => ({ id: r.id, prefix: r.prefix, prefixTo: r.prefixTo, priority: r.priority })),
+      chassisCodes: chassisRows.rows.map((r) => ({ id: r.id, chassisCode: r.chassisCode, priority: r.priority, source: r.source })),
     },
   };
 }
@@ -274,17 +404,19 @@ export interface CategoryNode {
   id: number;
   name: string;
   parentId: number | null;
+  /** Изображение группы товаров (загружается из админки) */
+  imageUrl: string | null;
   /** Количество товаров в категории с учётом подкатегорий */
   productCount: number;
   children: CategoryNode[];
 }
 
 export async function listCategoryTree(db: Queryable): Promise<CategoryNode[]> {
-  const res = await db.query<{ id: number; name: string; parent_id: number | null }>(
-    'SELECT id, name, parent_id FROM categories ORDER BY name',
+  const res = await db.query<{ id: number; name: string; parent_id: number | null; image_url: string | null }>(
+    'SELECT id, name, parent_id, image_url FROM categories ORDER BY name',
   );
   const map = new Map<number, CategoryNode>();
-  for (const r of res.rows) map.set(r.id, { id: r.id, name: r.name, parentId: r.parent_id, productCount: 0, children: [] });
+  for (const r of res.rows) map.set(r.id, { id: r.id, name: r.name, parentId: r.parent_id, imageUrl: r.image_url ?? null, productCount: 0, children: [] });
   const roots: CategoryNode[] = [];
   for (const node of map.values()) {
     if (node.parentId && map.has(node.parentId)) map.get(node.parentId)!.children.push(node);

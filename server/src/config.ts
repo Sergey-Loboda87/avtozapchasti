@@ -27,6 +27,8 @@ export const config = {
   managerUsername: process.env.MANAGER_USERNAME ?? '',
   managerPassword: process.env.MANAGER_PASSWORD ?? '',
   uploadDir: process.env.UPLOAD_DIR ?? path.join(SERVER_ROOT, 'storage', 'uploads'),
+  /** Публичные файлы (изображения групп товаров), раздаются статикой по /uploads */
+  publicDir: process.env.PUBLIC_DIR ?? path.join(SERVER_ROOT, 'storage', 'public'),
   tmpDir: process.env.TMP_DIR ?? path.join(SERVER_ROOT, 'storage', 'tmp'),
   maxUploadMb: intEnv('MAX_UPLOAD_MB', 20),
   corsOrigin: process.env.CORS_ORIGIN ?? '',

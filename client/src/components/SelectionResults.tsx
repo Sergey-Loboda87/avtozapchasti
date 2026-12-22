@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Product, SelectionMatch } from '../types';
 import { formatPrice } from '../utils';
 import { ProductCard } from './ProductCard';
@@ -18,6 +18,11 @@ export function SelectionResults({ products, emptyText = 'Подходящих �
   const [priceMax, setPriceMax] = useState('');
   const [inStock, setInStock] = useState(false);
   const [sort, setSort] = useState('default');
+  const [visibleCount, setVisibleCount] = useState(24);
+
+  useEffect(() => {
+    setVisibleCount(24);
+  }, [products, categoryId, brandId, priceMin, priceMax, inStock, sort]);
 
   const categories = useMemo(() => {
     const map = new Map<number, string>();
@@ -132,11 +137,20 @@ export function SelectionResults({ products, emptyText = 'Подходящих �
           </div>
         </div>
       ) : (
-        <div className="grid">
-          {filtered.map((p) => (
-            <ProductCard key={p.id} product={p} match={p.match} />
-          ))}
-        </div>
+        <>
+          <div className="grid">
+            {filtered.slice(0, visibleCount).map((p) => (
+              <ProductCard key={p.id} product={p} match={p.match} />
+            ))}
+          </div>
+          {filtered.length > visibleCount && (
+            <div className="load-more">
+              <button type="button" className="btn btn--ghost" onClick={() => setVisibleCount((v) => v + 24)}>
+                Показать ещё 24 (осталось {filtered.length - visibleCount})
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

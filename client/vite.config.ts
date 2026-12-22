@@ -47,6 +47,17 @@ export default defineConfig({
               cacheableResponse: { statuses: [0, 200] },
             },
           },
+          {
+            // Типовые фотографии видов запчастей: кэшируем на устройстве (CacheFirst) для быстрого каталога и офлайна
+            urlPattern: ({ url, request }) =>
+              request.method === 'GET' && (url.pathname.startsWith('/images/parts/') || url.pathname.startsWith('/uploads/')),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'part-images-v1',
+              expiration: { maxEntries: 150, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
         ],
       },
       devOptions: { enabled: false },
@@ -54,10 +65,10 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
-    proxy: { '/api': { target: API_TARGET, changeOrigin: true } },
+    proxy: { '/api': { target: API_TARGET, changeOrigin: true }, '/uploads': { target: API_TARGET, changeOrigin: true } },
   },
   preview: {
     port: 4173,
-    proxy: { '/api': { target: API_TARGET, changeOrigin: true } },
+    proxy: { '/api': { target: API_TARGET, changeOrigin: true }, '/uploads': { target: API_TARGET, changeOrigin: true } },
   },
 });

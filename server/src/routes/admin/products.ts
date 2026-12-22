@@ -3,13 +3,16 @@ import type { Db, Queryable } from '../../db.js';
 import { HttpError } from '../../errors.js';
 import { authRequired, requireRole } from '../../middleware/auth.js';
 import { cleanText } from '../../services/applicability.js';
+import { syncOemRefsForProducts } from '../../services/oemRefs.js';
 import { getProductDetail, requireId } from '../../services/catalog.js';
 import { normalizeArticle } from '../../services/importer.js';
+import { normalizeChassisCode } from '../../services/bodyNumber.js';
 
 export interface ApplicabilityRowInput {
   carModId?: number | string | null;
   vinPrefix?: string | null;
   vinPrefixTo?: string | null;
+  chassisCode?: string | null;
   priority?: number | string | null;
 }
 
@@ -19,11 +22,11 @@ const VIN_PREFIX_RE = /^[A-HJ-NPR-Z0-9]{3,11}$/;
 export async function normalizeApplicabilityRows(
   tx: Queryable,
   raw: unknown,
-): Promise<{ carModId: number | null; vinPrefix: string | null; vinPrefixTo: string | null; priority: number }[]> {
+): Promise<{ carModId: number | null; vinPrefix: string | null; vinPrefixTo: string | null; chassisCode: string | null; priority: number }[]> {
   if (!Array.isArray(raw)) throw new HttpError(400, 'applicability должен быть массивом');
   if (raw.length > 500) throw new HttpError(400, 'Слишком много строк применимости (максимум 500)');
   const errors: string[] = [];
-  const out: { carModId: number | null; vinPrefix: string | null; vinPrefixTo: string | null; priority: number }[] = [];
+  const out: { carModId: number | null; vinPrefix: string | null; vinPrefixTo: string | null; chassisCode: string | null; priority: number }[] = [];
   const seen = new Set<string>();
 
   for (let i = 0; i < raw.length; i++) {
@@ -32,6 +35,7 @@ export async function normalizeApplicabilityRows(
     let carModId: number | null = null;
     let vinPrefix: string | null = null;
     let vinPrefixTo: string | null = null;
+    let chassisCode: string | null = null;
     let priority = 0;
 
     if (r.priority !== undefined && r.priority !== null && r.priority !== '') {
@@ -66,14 +70,21 @@ export async function normalizeApplicabilityRows(
         }
       }
     }
-    if (carModId === null && vinPrefix === null) {
-      errors.push(`${label}: укажите модификацию или VIN-префикс`);
+    if (r.chassisCode !== undefined && r.chassisCode !== null && String(r.chassisCode).trim() !== '') {
+      chassisCode = normalizeChassisCode(r.chassisCode);
+      if (!chassisCode) {
+        errors.push(`${label}: некорректный код кузова «${String(r.chassisCode)}» (например NZE141 или BNR34)`);
+        continue;
+      }
+    }
+    if (carModId === null && vinPrefix === null && chassisCode === null) {
+      errors.push(`${label}: укажите модификацию, VIN-префикс или код кузова`);
       continue;
     }
-    const key = `${carModId ?? ''}|${vinPrefix ?? ''}|${vinPrefixTo ?? ''}`;
+    const key = `${carModId ?? ''}|${vinPrefix ?? ''}|${vinPrefixTo ?? ''}|${chassisCode ?? ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ carModId, vinPrefix, vinPrefixTo, priority });
+    out.push({ carModId, vinPrefix, vinPrefixTo, chassisCode, priority });
   }
   if (errors.length) throw new HttpError(400, errors.join('; '));
 
@@ -89,11 +100,12 @@ export async function normalizeApplicabilityRows(
 }
 
 async function replaceApplicability(tx: Queryable, productId: number, rows: Awaited<ReturnType<typeof normalizeApplicabilityRows>>) {
-  await tx.query('DELETE FROM product_car_applicability WHERE product_id = $1', [productId]);
+  // производные записи (source='derived', автоопределение по названию) не трогаем — их пересчитывает отдельный скрипт/импорт
+  await tx.query("DELETE FROM product_car_applicability WHERE product_id = $1 AND source <> 'derived'", [productId]);
   for (const r of rows) {
     await tx.query(
-      'INSERT INTO product_car_applicability (product_id, car_mod_id, vin_prefix, vin_prefix_to, priority) VALUES ($1, $2, $3, $4, $5)',
-      [productId, r.carModId, r.vinPrefix, r.vinPrefixTo, r.priority],
+      'INSERT INTO product_car_applicability (product_id, car_mod_id, vin_prefix, vin_prefix_to, priority, chassis_code) VALUES ($1, $2, $3, $4, $5, $6)',
+      [productId, r.carModId, r.vinPrefix, r.vinPrefixTo, r.priority, r.chassisCode],
     );
   }
 }
@@ -198,6 +210,7 @@ export function createAdminProductsRouter(db: Db): Router {
         const rows = await normalizeApplicabilityRows(tx, body.applicability);
         await replaceApplicability(tx, id, rows);
       }
+      await syncOemRefsForProducts(tx, [id]);
       return getProductDetail(tx, id);
     });
     res.status(201).json(product);
@@ -226,6 +239,7 @@ export function createAdminProductsRouter(db: Db): Router {
         const rows = await normalizeApplicabilityRows(tx, body.applicability);
         await replaceApplicability(tx, id, rows);
       }
+      await syncOemRefsForProducts(tx, [id]);
       return getProductDetail(tx, id);
     });
     res.json(product);

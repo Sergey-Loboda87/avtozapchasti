@@ -9,6 +9,22 @@ interface OrderItemInput {
   quantity: number;
 }
 
+type OrderEventType = 'new-order' | 'order-updated';
+type OrderEventListener = (event: { type: OrderEventType; payload: unknown }) => void;
+
+/** Подписчики SSE (админ-панель и окно заказов) для мгновенного обновления колокольчика и списка. */
+const orderEventListeners = new Set<OrderEventListener>();
+
+function broadcastOrderEvent(type: OrderEventType, payload: unknown): void {
+  for (const listener of orderEventListeners) {
+    try {
+      listener({ type, payload });
+    } catch {
+      /* соединение подписчика закрылось — уберётся по close */
+    }
+  }
+}
+
 function parseOrderBody(body: any): {
   customerName: string;
   phone: string;
@@ -100,9 +116,75 @@ export function createOrdersRouter(db: Db): Router {
           items: lines.map((l) => ({ ...l, lineTotal: Math.round(l.price * l.quantity * 100) / 100 })),
         };
       });
+      broadcastOrderEvent('new-order', { id: order.id, number: order.number, total: order.total });
       res.status(201).json(order);
     },
   );
+
+  // Количество новых заказов — для колокольчика в админ-панели
+  router.get('/admin/orders/new-count', authRequired, requireRole('admin', 'manager'), async (_req, res) => {
+    const r = await db.query<{ count: number }>("SELECT COUNT(*)::int AS count FROM orders WHERE status = 'new'");
+    res.json({ count: r.rows[0]?.count ?? 0 });
+  });
+
+  // Смена статуса заказа: new → assembled («Заказ собран») → issued («Заказ выдан»)
+  router.patch('/admin/orders/:id/status', authRequired, requireRole('admin', 'manager'), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный id заказа');
+    const status = String(req.body?.status ?? '').trim();
+    if (status !== 'assembled' && status !== 'issued') {
+      throw new HttpError(400, 'Некорректный статус заказа. Допустимо: assembled (заказ собран) или issued (заказ выдан)');
+    }
+    const updated = await db.tx(async (tx) => {
+      const cur = await tx.query<{ id: number; status: string }>('SELECT id, status FROM orders WHERE id = $1 FOR UPDATE', [id]);
+      if (!cur.rows.length) throw new HttpError(404, 'Заказ не найден');
+      const current = cur.rows[0].status;
+      if (status === 'assembled' && current !== 'new') {
+        throw new HttpError(409, current === 'assembled' ? 'Заказ уже собран' : 'Заказ уже выдан', undefined, 'INVALID_ORDER_STATUS');
+      }
+      if (status === 'issued' && current !== 'assembled') {
+        throw new HttpError(
+          409,
+          current === 'new' ? 'Сначала отметьте заказ собранным' : 'Заказ уже выдан',
+          undefined,
+          'INVALID_ORDER_STATUS',
+        );
+      }
+      await tx.query('UPDATE orders SET status = $1 WHERE id = $2', [status, id]);
+      return { id, status };
+    });
+    broadcastOrderEvent('order-updated', updated);
+    res.json(updated);
+  });
+
+  // SSE-поток событий заказов: новый заказ / смена статуса (для колокольчика и списка без перезагрузки)
+  router.get('/admin/orders/events', authRequired, requireRole('admin', 'manager'), (req, res) => {
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    res.write(`event: hello\ndata: ${JSON.stringify({ ts: Date.now() })}\n\n`);
+
+    const listener: OrderEventListener = (evt) => {
+      res.write(`event: ${evt.type}\ndata: ${JSON.stringify(evt.payload)}\n\n`);
+    };
+    orderEventListeners.add(listener);
+    const ping = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        /* поток уже закрыт */
+      }
+    }, 20000);
+    const cleanup = () => {
+      clearInterval(ping);
+      orderEventListeners.delete(listener);
+    };
+    req.on('close', cleanup);
+    req.on('aborted', cleanup);
+  });
 
   // Просмотр заказов — для администратора и менеджера
   router.get('/admin/orders', authRequired, requireRole('admin', 'manager'), async (_req, res) => {

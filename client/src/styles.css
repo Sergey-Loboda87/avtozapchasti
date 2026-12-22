@@ -581,6 +581,11 @@ textarea.input {
   color: var(--info);
   border-color: var(--info-border);
 }
+.badge--chassis {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
 .badge--muted {
   background: #f1f5f9;
   color: #475569;
@@ -808,6 +813,15 @@ textarea.input {
   border-color: var(--primary);
   color: #fff;
 }
+.part-type__img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin: -3px 0 -3px -4px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+}
 .part-type__count {
   display: inline-flex;
   align-items: center;
@@ -888,6 +902,27 @@ textarea.input {
 }
 .vin-result {
   margin-top: 16px;
+}
+.catalog-launcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 4px 0 16px;
+  background: var(--primary-50);
+  border-color: #c7dbf0;
+}
+.catalog-launcher__title {
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin-bottom: 4px;
+}
+.catalog-launcher__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 .candidates {
   display: flex;
@@ -1590,6 +1625,43 @@ textarea.input {
   padding: 4px 0;
   border-bottom: 1px dashed var(--border);
 }
+.tree__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tree__name {
+  overflow-wrap: anywhere;
+}
+.tree__thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background: #f1f5f9;
+  flex-shrink: 0;
+}
+.tree__thumb--empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.58rem;
+  line-height: 1.1;
+  color: var(--muted);
+  text-align: center;
+}
+.tree__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+.tree__actions label.btn {
+  cursor: pointer;
+}
 .tree__children {
   padding-left: 18px;
   border-left: 2px solid var(--border);
@@ -1784,4 +1856,180 @@ textarea.input {
     padding: 7px 6px;
     font-size: 0.82rem;
   }
+}
+
+/* Поле наименования запчасти рядом с VIN/номером кузова */
+.vin-form__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.vin-form__fields .vin-form__field {
+  flex: 1 1 280px;
+  min-width: 0;
+  margin: 0;
+}
+.vin-form__fields .vin-form__field--part {
+  flex: 1 1 260px;
+}
+.vin-form__fields .vin-form__submit {
+  flex: 0 0 auto;
+}
+@media (max-width: 640px) {
+  .vin-form__fields {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .vin-form__fields .vin-form__submit {
+    width: 100%;
+  }
+}
+
+/* Поле наименования запчасти: выпадающий список видов запчастей из каталога */
+.part-combobox {
+  position: relative;
+}
+.part-combobox .input {
+  width: 100%;
+}
+.part-combobox__list {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(23, 32, 51, 0.14);
+}
+.part-combobox__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.part-combobox__item:hover,
+.part-combobox__item:focus-visible {
+  background: var(--primary-50);
+  outline: none;
+}
+.part-combobox__count {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.part-combobox__hint {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin: 18px 0 4px;
+}
+
+/* Админка: колокольчик новых заказов и статусы заказов */
+.admin__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.admin__bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.admin__bell:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.admin__bell--active {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-50);
+  animation: admin-bell-pulse 2s ease-in-out infinite;
+}
+.admin__bell-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+@keyframes admin-bell-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(220, 38, 38, 0);
+  }
+}
+.order-card--new {
+  border-color: #fca5a5;
+  box-shadow: 0 0 0 1px #fee2e2 inset;
+}
+.order-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.order-status--new {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.order-status--assembled {
+  background: #fffbeb;
+  color: #b45309;
+}
+.order-status--issued {
+  background: #ecfdf5;
+  color: #15803d;
+}
+.order-card__footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
 }

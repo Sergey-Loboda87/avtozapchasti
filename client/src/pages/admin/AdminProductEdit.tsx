@@ -7,11 +7,13 @@ import { flattenCategories, modFullLabel, modLabel } from '../../utils';
 
 interface AppRow {
   key: number;
-  kind: 'mod' | 'vin' | 'range';
+  kind: 'mod' | 'vin' | 'range' | 'chassis';
   carModId: number | null;
   modLabel: string;
   vinPrefix: string;
   vinPrefixTo: string;
+  /** Код кузова (frame): NZE141, BNR34… */
+  chassisCode: string;
   priority: string;
 }
 
@@ -24,7 +26,8 @@ const newRow = (kind: AppRow['kind'] = 'mod'): AppRow => ({
   modLabel: '',
   vinPrefix: '',
   vinPrefixTo: '',
-  priority: kind === 'mod' ? '0' : '10',
+  chassisCode: '',
+  priority: kind === 'mod' ? '0' : kind === 'chassis' ? '12' : '10',
 });
 
 /** Каскадный выбор модификации для строки применимости. */
@@ -196,6 +199,7 @@ export function AdminProductEdit() {
             modLabel: modFullLabel(m),
             vinPrefix: '',
             vinPrefixTo: '',
+            chassisCode: '',
             priority: String(m.priority),
           })),
           ...p.applicability.vinRanges.map((v) => ({
@@ -205,7 +209,20 @@ export function AdminProductEdit() {
             modLabel: '',
             vinPrefix: v.prefix,
             vinPrefixTo: v.prefixTo ?? '',
+            chassisCode: '',
             priority: String(v.priority),
+          })),
+          ...(p.applicability.chassisCodes ?? [])
+            .filter((c) => c.source !== 'derived')
+            .map((c) => ({
+            key: rowSeq++,
+            kind: 'chassis' as const,
+            carModId: null,
+            modLabel: '',
+            vinPrefix: '',
+            vinPrefixTo: '',
+            chassisCode: c.chassisCode,
+            priority: String(c.priority),
           })),
         ];
         setRows(loaded);
@@ -236,7 +253,8 @@ export function AdminProductEdit() {
       modLabel: '',
       vinPrefix: '',
       vinPrefixTo: '',
-      priority: kind === 'mod' ? '0' : '10',
+      chassisCode: '',
+      priority: kind === 'mod' ? '0' : kind === 'chassis' ? '12' : '10',
     });
   };
 
@@ -256,6 +274,13 @@ export function AdminProductEdit() {
           return;
         }
         payload.push({ carModId: r.carModId, priority });
+      } else if (r.kind === 'chassis') {
+        const code = r.chassisCode.trim().toUpperCase().replace(/\s+/g, '');
+        if (!/^[A-Z0-9-]{2,24}$/.test(code) || !/[A-Z]/.test(code)) {
+          errors.push(`Строка применимости №${n}: укажите код кузова (2–12 латинских букв и цифр, напр. NZE141 или BNR34-001234)`);
+          return;
+        }
+        payload.push({ chassisCode: code, priority });
       } else {
         const prefix = r.vinPrefix.trim().toUpperCase();
         if (!VIN_PREFIX_RE.test(prefix)) {
@@ -419,9 +444,9 @@ export function AdminProductEdit() {
 
         <h3 className="subhead">Применимость</h3>
         <p className="hint">
-          Товар будет предложен покупателю, если VIN начинается с указанного префикса (или попадает в диапазон) либо если
-          выбрана одна из перечисленных модификаций. «Универсальная» модификация модели (все годы и двигатели) подходит ко
-          всем её модификациям.
+          Товар будет предложен покупателю, если VIN начинается с указанного префикса (или попадает в диапазон), если
+          введённый номер кузова содержит указанный код кузова (frame) либо если выбрана одна из перечисленных модификаций.
+          «Универсальная» модификация модели (все годы и двигатели) подходит ко всем её модификациям.
         </p>
 
         {rows.length === 0 && <div className="muted">Применимость не задана — товар не попадёт в подбор по авто и VIN.</div>}
@@ -435,6 +460,7 @@ export function AdminProductEdit() {
                   <option value="mod">Модификация автомобиля</option>
                   <option value="vin">VIN-префикс</option>
                   <option value="range">Диапазон VIN-префиксов</option>
+                  <option value="chassis">Код кузова (номер кузова, frame)</option>
                 </select>
                 <label className="app-row__priority">
                   <span className="muted">Приоритет</span>
@@ -464,6 +490,21 @@ export function AdminProductEdit() {
                       onPick={(mod) => updateRow(r.key, { carModId: mod?.id ?? null, modLabel: mod ? modFullLabel(mod) : '' })}
                     />
                   </>
+                ) : r.kind === 'chassis' ? (
+                  <div className="app-row__vin">
+                    <input
+                      className="input input--mono input--sm"
+                      value={r.chassisCode}
+                      onChange={(e) =>
+                        updateRow(r.key, { chassisCode: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '') })
+                      }
+                      placeholder="Код кузова, напр. NZE141 или BNR34-001234"
+                      maxLength={24}
+                    />
+                    <span className="hint" style={{ margin: 0 }}>
+                      Из номера кузова NZE141-6012345 или DBA-NZE141 берётся код NZE141
+                    </span>
+                  </div>
                 ) : (
                   <div className="app-row__vin">
                     <input
@@ -501,6 +542,9 @@ export function AdminProductEdit() {
           </button>
           <button type="button" className="btn btn--secondary btn--sm" onClick={() => setRows((p) => [...p, newRow('range')])}>
             + Диапазон VIN
+          </button>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => setRows((p) => [...p, newRow('chassis')])}>
+            + Код кузова
           </button>
         </div>
 

@@ -37,11 +37,17 @@ export interface ModInfo {
 }
 
 export interface SelectionMatch {
-  source: 'vin' | 'modification';
+  /** vin — по VIN-префиксу; modification — по модификации; chassis — по коду кузова (frame number); oem — по OEM/кросс-номеру; candidate — возможное совпадение по марке и годам; part — по наименованию без номера кузова */
+  source: 'vin' | 'modification' | 'chassis' | 'oem' | 'candidate' | 'part';
   priority: number;
   vinPrefix?: string | null;
   vinPrefixTo?: string | null;
   matchedPrefix?: string | null;
+  chassisCode?: string | null;
+  /** OEM-номер, по которому найден товар (source = 'oem') */
+  oemNumber?: string | null;
+  /** Все совпавшие OEM-/кросс-номера товара */
+  oemNumbers?: string[];
   mod?: ModInfo | null;
   alsoByModification?: boolean;
 }
@@ -50,7 +56,50 @@ export interface SelectionProduct extends Product {
   match: SelectionMatch;
 }
 
+export interface ChassisCodeInfo {
+  id: number;
+  code: string;
+  makeName: string;
+  modelName: string;
+  generation: string | null;
+  variant: string | null;
+  yearFrom: number | null;
+  yearTo: number | null;
+  aliases: string[];
+  confidence: string | null;
+  source: string | null;
+  sourceUrl: string | null;
+  license: string | null;
+  makeId: number | null;
+  modelId: number | null;
+  modId: number | null;
+}
+
+export interface CatalogLink {
+  id: 'amayama' | 'arimas' | 'autocompas' | 'partsouq' | 'jpsheet';
+  name: string;
+  url: string;
+  kind: 'catalog' | 'decoder';
+  primary: boolean;
+  description: string;
+}
+
+export interface PartNumberHit {
+  oemNumber: string;
+  products: { id: number; article: string; name: string; brandName: string; price: number; stock: number }[];
+}
+
+export interface PartSearchResult {
+  query: string;
+  tokens: string[];
+  products: SelectionProduct[];
+  numbers: PartNumberHit[];
+  notes: string[];
+}
+
 export interface VinSelectionResult {
+  /** vin — подбор по 17-символьному VIN; frame — по номеру кузова */
+  kind?: 'vin' | 'frame';
   vin: string;
   valid: true;
   status: 'resolved' | 'ambiguous' | 'unrecognized';
@@ -62,6 +111,16 @@ export interface VinSelectionResult {
   candidates: ModInfo[];
   products: SelectionProduct[];
   notes: string[];
+  /** Поля поиска по номеру кузова (kind === 'frame') */
+  code?: string;
+  serial?: string | null;
+  prefix?: string | null;
+  matched?: ChassisCodeInfo | null;
+  chassisCandidates?: ChassisCodeInfo[];
+  /** Ссылки на внешние онлайн-каталоги запчастей (Amayama, PartSouq …) */
+  catalogs?: CatalogLink[];
+  /** Результат по наименованию запчасти, если введено вместе с номером кузова/VIN */
+  part?: PartSearchResult;
   /** Установлено на клиенте: данные взяты из офлайн-кэша */
   fromCache?: boolean;
 }
@@ -70,7 +129,26 @@ export interface ProductDetail extends Product {
   applicability: {
     mods: (ModInfo & { applicabilityId: number; priority: number })[];
     vinRanges: { id: number; prefix: string; prefixTo: string | null; priority: number }[];
+    chassisCodes?: { id: number; chassisCode: string; priority: number; source?: string }[];
   };
+  /** OEM- и кросс-номера товара (из oem_number, артикула, наименования, описания) */
+  oemNumbers?: { oemNumber: string; source: string }[];
+}
+
+/** Результат поиска по OEM-номеру / кросс-номеру из каталога производителя */
+export interface OemSearchResult {
+  query: string;
+  normalized: string;
+  total: number;
+  items: SelectionProduct[];
+}
+
+/** Результат поиска только по наименованию запчасти (без номера кузова) */
+export interface PartOnlySearchResult {
+  query: string;
+  tokens: string[];
+  total: number;
+  items: SelectionProduct[];
 }
 
 export interface Paged<T> {
@@ -85,6 +163,8 @@ export interface CategoryNode {
   id: number;
   name: string;
   parentId: number | null;
+  /** Изображение группы товаров (загружается из админки), например /uploads/groups/cat-12-....jpg */
+  imageUrl?: string | null;
   /** Количество товаров с учётом подкатегорий */
   productCount: number;
   children: CategoryNode[];

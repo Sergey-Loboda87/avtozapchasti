@@ -10,6 +10,8 @@ import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { createAdminDirectoriesRouter } from './routes/admin/directories.js';
 import { createImportRouter } from './routes/admin/import.js';
 import { createAdminProductsRouter } from './routes/admin/products.js';
+import { createCategoryImagesRouter } from './routes/admin/categoryImages.js';
+import { createAdminChassisCodesRouter } from './routes/admin/chassisCodes.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createCatalogRouter } from './routes/catalog.js';
 import { createOrdersRouter } from './routes/orders.js';
@@ -71,8 +73,21 @@ export function createApp(db: Db): express.Express {
   app.use('/api', createCatalogRouter(db));
   app.use('/api', createOrdersRouter(db));
   app.use('/api/admin', createImportRouter(db));
+  app.use('/api/admin', createCategoryImagesRouter(db));
+  app.use('/api/admin', createAdminChassisCodesRouter(db));
   app.use('/api/admin', createAdminProductsRouter(db));
   app.use('/api/admin', createAdminDirectoriesRouter(db));
+
+  // Публичные загрузки (изображения групп товаров): storage/public -> /uploads/...
+  fs.mkdirSync(config.publicDir, { recursive: true });
+  app.use(
+    '/uploads',
+    express.static(config.publicDir, {
+      fallthrough: true,
+      maxAge: '30d',
+      immutable: true,
+    }),
+  );
 
   // Раздача собранного фронтенда (production) + SPA-fallback
   const indexHtml = path.join(config.clientDist, 'index.html');
@@ -90,7 +105,7 @@ export function createApp(db: Db): express.Express {
       }),
     );
     app.use((req, res, next) => {
-      if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
+      if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/uploads')) return next();
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(indexHtml);
     });

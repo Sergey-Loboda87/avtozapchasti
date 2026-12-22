@@ -42,6 +42,14 @@ export function ProductPage() {
   const maxQty = Math.max(1, Math.min(product.stock, 99));
   const mods: (ModInfo & { applicabilityId: number; priority: number })[] = product.applicability.mods;
   const vins = product.applicability.vinRanges;
+  const codes = product.applicability.chassisCodes ?? [];
+  const crossNumbers = [
+    ...new Set(
+      (product.oemNumbers ?? [])
+        .map((o) => o.oemNumber)
+        .filter((n) => n.toUpperCase() !== (product.oemNumber ?? '').toUpperCase()),
+    ),
+  ];
 
   const onAdd = () => {
     cart.add(product, qty);
@@ -132,6 +140,12 @@ export function ProductPage() {
                   <td>{product.oemNumber}</td>
                 </tr>
               )}
+              {crossNumbers.length > 0 && (
+                <tr>
+                  <th>Кросс-номера (аналоги)</th>
+                  <td>{crossNumbers.slice(0, 30).join(', ')}{crossNumbers.length > 30 ? ` и ещё ${crossNumbers.length - 30}` : ''}</td>
+                </tr>
+              )}
               <tr>
                 <th>Бренд</th>
                 <td>{product.brandName}</td>
@@ -158,7 +172,7 @@ export function ProductPage() {
 
       <section className="panel" aria-labelledby="applicability-title">
         <h2 id="applicability-title">Применимость</h2>
-        {mods.length === 0 && vins.length === 0 && (
+        {mods.length === 0 && vins.length === 0 && codes.length === 0 && (
           <p className="muted">Применимость для этого товара не указана. Уточните совместимость у менеджера по артикулу.</p>
         )}
 
@@ -190,6 +204,22 @@ export function ProductPage() {
                   <span className="muted">
                     {v.prefixTo ? 'диапазон VIN-префиксов' : `VIN начинается с ${v.prefix}`}
                     {v.priority ? ` · приоритет ${v.priority}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        {codes.length > 0 && (
+          <>
+            <h3 className="subhead">Подходит по коду кузова (номеру кузова)</h3>
+            <ul className="applicability-list">
+              {codes.map((c) => (
+                <li key={c.id}>
+                  <code>{c.chassisCode}</code>{' '}
+                  <span className="muted">
+                    код кузова (например, {c.chassisCode}-1234567){c.priority ? ` · приоритет ${c.priority}` : ''}
                   </span>
                 </li>
               ))}

@@ -18,6 +18,9 @@ export function Layout() {
             <Link to="/selection">Подбор по авто</Link>
             <Link to="/cart">Корзина</Link>
             <Link to="/offline">Офлайн-режим</Link>
+            <a href="/images/parts/credits.json" target="_blank" rel="noopener">
+              Источники фото
+            </a>
           </div>
         </div>
       </footer>

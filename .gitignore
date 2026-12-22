@@ -17,3 +17,6 @@ Thumbs.db
 
 # артефакты сборки TypeScript
 *.tsbuildinfo
+
+# публичные загрузки (изображения групп товаров из админки)
+server/storage/public/

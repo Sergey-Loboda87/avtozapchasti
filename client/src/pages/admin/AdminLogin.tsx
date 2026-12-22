@@ -35,8 +35,8 @@ export function AdminLogin() {
 
   return (
     <div className="login card card--flat">
-      <h1>Вход в админ-панель</h1>
-      <p className="muted">Доступно администратору и менеджеру магазина.</p>
+      <h1>Вход в панель управления</h1>
+      <p className="muted">Доступно администратору и менеджеру магазина (админ-панель и окно заказов).</p>
       <form onSubmit={submit} noValidate>
         {error && (
           <div className="alert alert--error" role="alert">

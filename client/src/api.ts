@@ -1,12 +1,15 @@
 import type {
   AdminOrder,
   AuthUser,
+  ChassisCodeInfo,
   CategoryNode,
   ImportLog,
   ImportReport,
   ModInfo,
+  OemSearchResult,
   Order,
   Paged,
+  PartOnlySearchResult,
   Product,
   ProductDetail,
   SimpleRef,
@@ -190,11 +193,31 @@ export const api = {
   modProducts: (modId: number, p: ProductQueryParams = {}) =>
     cachedGet<{ mod: ModInfo; items: Product[]; total: number }>(`/api/selection/mods/${modId}/products${buildQuery({ ...p })}`),
 
+  /** Поиск товаров по OEM-номеру или кросс-номеру из оригинального каталога. */
+  searchByOem: (q: string) => cachedGet<OemSearchResult>(`/api/selection/oem${buildQuery({ q: q.trim() })}`),
+
+  /** Список видов запчастей из каталога для подсказок в поле «Наименование запчасти». */
+  partSuggestions: (q: string) =>
+    cachedGet<{ items: { name: string; count: number }[] }>(`/api/selection/part-suggest${buildQuery({ q: q.trim() })}`),
+
+  /** Поиск всех товаров каталога только по наименованию запчасти (без номера кузова/VIN). */
+  searchByPart: (q: string) => cachedGet<PartOnlySearchResult>(`/api/selection/part${buildQuery({ q: q.trim() })}`),
+
   /** Подбор по VIN. Успешные ответы сохраняются в офлайн-кэш (Cache API). */
-  async selectVin(vin: string, modId?: number | null): Promise<VinSelectionResult> {
+  async selectVin(
+    vin: string,
+    modId?: number | null,
+    chassisId?: number | null,
+    part?: string | null,
+  ): Promise<VinSelectionResult> {
     const normalized = vin.trim().toUpperCase();
-    const cacheKey = `/__offline_vin__/${encodeURIComponent(normalized)}/${modId ?? 'auto'}`;
-    const body = modId ? { vin: normalized, modId } : { vin: normalized };
+    const partNorm = (part ?? '').trim();
+    const partKey = partNorm ? encodeURIComponent(partNorm.toLowerCase()) : 'auto';
+    const cacheKey = `/__offline_vin__/${encodeURIComponent(normalized)}/${modId ?? 'auto'}/${chassisId ?? 'auto'}/${partKey}`;
+    const body: Record<string, unknown> = { vin: normalized };
+    if (modId) body.modId = modId;
+    if (chassisId) body.chassisId = chassisId;
+    if (partNorm) body.part = partNorm;
     try {
       const data = await request<VinSelectionResult>('/api/selection/vin', { method: 'POST', body });
       try {
@@ -214,10 +237,13 @@ export const api = {
       if (err instanceof ApiError && err.code === 'NETWORK') {
         const hit = await cacheGet<VinSelectionResult>(cacheKey);
         if (hit) return { ...hit, fromCache: true };
-        if (modId) {
-          // возможно, ранее VIN искали без ручного выбора модификации
-          const autoHit = await cacheGet<VinSelectionResult>(`/__offline_vin__/${encodeURIComponent(normalized)}/auto`);
-          if (autoHit) return { ...autoHit, fromCache: true };
+        if (modId || chassisId || partNorm) {
+          // возможно, ранее номер искали без ручного выбора модификации/кода кузова или без наименования запчасти
+          const base = `/__offline_vin__/${encodeURIComponent(normalized)}/auto/auto`;
+          for (const pk of partNorm ? [partKey, 'auto'] : ['auto']) {
+            const autoHit = await cacheGet<VinSelectionResult>(`${base}/${pk}`);
+            if (autoHit) return { ...autoHit, fromCache: true };
+          }
         }
         throw new ApiError('Нет соединения с сервером, а для этого VIN нет сохранённых результатов. Попробуйте позже.', 0, 'NETWORK');
       }
@@ -319,6 +345,26 @@ export const api = {
   createCategory: (name: string, parentId?: number | null) =>
     request<SimpleRef>('/api/admin/categories', { method: 'POST', body: { name, parentId: parentId ?? null }, auth: true }),
   deleteCategory: (id: number) => request<void>(`/api/admin/categories/${id}`, { method: 'DELETE', auth: true }),
+  /** Загрузка изображения для группы товаров (JPEG/PNG/WebP до 5 МБ) */
+  async uploadCategoryImage(id: number, file: File): Promise<{ id: number; name: string; imageUrl: string; updatedProducts: number }> {
+    const fd = new FormData();
+    fd.append('file', file);
+    const token = getToken();
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}/api/admin/categories/${id}/image`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      });
+    } catch {
+      throw new ApiError('Нет соединения с сервером. Не удалось загрузить изображение.', 0, 'NETWORK');
+    }
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+  deleteCategoryImage: (id: number) =>
+    request<{ id: number; imageUrl: null; updatedProducts: number }>(`/api/admin/categories/${id}/image`, { method: 'DELETE', auth: true }),
   createMake: (name: string) => request<SimpleRef>('/api/admin/makes', { method: 'POST', body: { name }, auth: true }),
   updateMake: (id: number, name: string) => request<SimpleRef>(`/api/admin/makes/${id}`, { method: 'PUT', body: { name }, auth: true }),
   deleteMake: (id: number) => request<void>(`/api/admin/makes/${id}`, { method: 'DELETE', auth: true }),
@@ -330,7 +376,22 @@ export const api = {
   updateMod: (id: number, body: Record<string, unknown>) => request<ModInfo>(`/api/admin/mods/${id}`, { method: 'PUT', body, auth: true }),
   deleteMod: (id: number) => request<void>(`/api/admin/mods/${id}`, { method: 'DELETE', auth: true }),
 
+  // --- админ: справочник кодов кузова (frame / chassis number) ---
+  adminChassisCodes: (q = '', page = 1, limit = 50) =>
+    request<{ items: ChassisCodeInfo[]; total: number; page: number; limit: number; pages: number }>(
+      `/api/admin/chassis-codes${buildQuery({ q, page, limit })}`,
+      { auth: true },
+    ),
+  createChassisCode: (body: Record<string, unknown>) =>
+    request<ChassisCodeInfo>('/api/admin/chassis-codes', { method: 'POST', body, auth: true }),
+  deleteChassisCode: (id: number) => request<void>(`/api/admin/chassis-codes/${id}`, { method: 'DELETE', auth: true }),
+
   // --- админ: заказы ---
   orders: () => request<{ items: AdminOrder[] }>('/api/admin/orders', { auth: true }),
+  /** Количество новых заказов для колокольчика в админке */
+  newOrdersCount: () => request<{ count: number }>('/api/admin/orders/new-count', { auth: true }),
+  /** Смена статуса: assembled — «Заказ собран», issued — «Заказ выдан» */
+  updateOrderStatus: (id: number, status: 'assembled' | 'issued') =>
+    request<{ id: number; status: string }>(`/api/admin/orders/${id}/status`, { method: 'PATCH', body: { status }, auth: true }),
 };
 

@@ -17,13 +17,18 @@ import {
   isYearToken,
 } from './applicability.js';
 import { classifyPartType, UNCLASSIFIED_TYPE } from './partType.js';
+import { typicalImageForType } from './partTypeImages.js';
+import { parseFrameNumber } from './bodyNumber.js';
+import { extractOemFromArticle } from './oemNumber.js';
+import { deriveApplicabilityForProducts } from './nameApplicability.js';
+import { syncOemRefsForProducts } from './oemRefs.js';
 
 export const MAX_ARTICLE_LENGTH = 150;
 /** Категория по умолчанию для товаров, вид которых не удалось определить */
 export const DEFAULT_CATEGORY = UNCLASSIFIED_TYPE;
 /** Обязательные колонки; category может отсутствовать — тогда вид запчасти определяется автоматически по наименованию и бренду */
 export const REQUIRED_COLUMNS = ['article', 'name', 'brand', 'price', 'stock', 'category'] as const;
-export const APPLICABILITY_COLUMNS = ['car_makes', 'car_models', 'car_mods', 'vin_ranges'] as const;
+export const APPLICABILITY_COLUMNS = ['car_makes', 'car_models', 'car_mods', 'vin_ranges', 'car_codes'] as const;
 export const OPTIONAL_COLUMNS = [
   'description',
   'oem_number',
@@ -75,6 +80,12 @@ const HEADER_ALIASES: Record<string, string> = {
   vin: 'vin_ranges',
   vin_диапазоны: 'vin_ranges',
   vin_ranges: 'vin_ranges',
+  car_codes: 'car_codes',
+  коды_кузова: 'car_codes',
+  код_кузова: 'car_codes',
+  номера_кузова: 'car_codes',
+  chassis_codes: 'car_codes',
+  body_codes: 'car_codes',
 };
 
 export function normalizeArticle(input: unknown): string {
@@ -333,6 +344,8 @@ export function parseWorkbook(buffer: Buffer, opts: { currentYear?: number } = {
       if (o.length > 120) pushErr('oem_number', 'TOO_LONG', 'OEM-номер длиннее 120 символов');
       oemNumber = o || null;
     }
+    // OEM-номер не задан (нет колонки или пустая ячейка) — извлекаем из артикула вида «НОМЕР (БРЕНД)»
+    if (!oemNumber) oemNumber = extractOemFromArticle(article);
 
     let imageUrl: string | null = null;
     if (presentColumns.has('image_url')) {
@@ -341,6 +354,10 @@ export function parseWorkbook(buffer: Buffer, opts: { currentYear?: number } = {
       else if (u && !/^(https?:\/\/|\/)/i.test(u)) pushErr('image_url', 'INVALID', 'Ссылка на изображение должна начинаться с http(s):// или /', u);
       imageUrl = u || null;
     }
+    const ownImage = !!imageUrl;
+    // Если своей ссылки на фото нет — подставляем типовую фотографию вида запчасти
+    // (изображение, загруженное для группы товаров в админке, применяется при записи в БД)
+    if (!imageUrl) imageUrl = typicalImageForType(classifyPartType(name, brand));
 
     let priority: number | null = null;
     if (presentColumns.has('priority')) {
@@ -357,6 +374,7 @@ export function parseWorkbook(buffer: Buffer, opts: { currentYear?: number } = {
     let mods: ModSpec[] = [];
     let models: { make: string; model: string }[] = [];
     let vinRanges: VinRange[] = [];
+    let chassisCodes: string[] = [];
     if (applicabilityColumns.length) {
       const parsed = parseApplicability(
         {
@@ -373,6 +391,16 @@ export function parseWorkbook(buffer: Buffer, opts: { currentYear?: number } = {
       vinRanges = parsed.vinRanges;
     }
 
+    // --- коды кузова (car_codes): NZE141, ZRE142, DBA-NZE141 … ---
+    if (applicabilityColumns.includes('car_codes')) {
+      const rawCodes = cellText(get(row, 'car_codes'));
+      for (const token of rawCodes.split(/[,;\n\r]+/).map((t) => cleanText(t)).filter(Boolean)) {
+        const parsedCode = parseFrameNumber(token);
+        if (!parsedCode.ok) pushErr('car_codes', 'APPLICABILITY', 'Некорректный код кузова «' + token + '»: ' + parsedCode.error);
+        else if (!chassisCodes.includes(parsedCode.value.code)) chassisCodes.push(parsedCode.value.code);
+      }
+    }
+
     const parsedRow: ParsedRow | null =
       errs.length === 0
         ? {
@@ -386,9 +414,11 @@ export function parseWorkbook(buffer: Buffer, opts: { currentYear?: number } = {
             description,
             oemNumber,
             imageUrl,
+            ownImage,
             mods,
             models,
             vinRanges,
+            chassisCodes,
             priority,
           }
         : null;
@@ -465,6 +495,10 @@ function modKey(
 interface Dicts {
   brands: Map<string, number>;
   categories: Map<string, number>;
+  /** Изображения групп товаров: category_id -> image_url (загружено из админки) */
+  categoryImages: Map<number, string | null>;
+  /** Родительские категории: category_id -> parent_id */
+  categoryParent: Map<number, number | null>;
   makes: Map<string, number>;
   models: Map<string, number>;
   mods: Map<string, number>;
@@ -473,7 +507,7 @@ interface Dicts {
 async function loadDicts(tx: Queryable): Promise<Dicts> {
   const [brands, categories, makes, models, mods] = await Promise.all([
     tx.query<{ id: number; name: string }>('SELECT id, name FROM brands'),
-    tx.query<{ id: number; name: string; parent_id: number | null }>('SELECT id, name, parent_id FROM categories'),
+    tx.query<{ id: number; name: string; parent_id: number | null; image_url: string | null }>('SELECT id, name, parent_id, image_url FROM categories'),
     tx.query<{ id: number; name: string }>('SELECT id, name FROM cars_makes'),
     tx.query<{ id: number; make_id: number; name: string }>('SELECT id, make_id, name FROM cars_models'),
     tx.query<{
@@ -489,6 +523,8 @@ async function loadDicts(tx: Queryable): Promise<Dicts> {
   const d: Dicts = {
     brands: new Map(brands.rows.map((r) => [nameKey(r.name), r.id])),
     categories: new Map(categories.rows.map((r) => [`${r.parent_id ?? 0}:${nameKey(r.name)}`, r.id])),
+    categoryImages: new Map(categories.rows.map((r) => [r.id, r.image_url ?? null])),
+    categoryParent: new Map(categories.rows.map((r) => [r.id, r.parent_id ?? null])),
     makes: new Map(makes.rows.map((r) => [nameKey(r.name), r.id])),
     models: new Map(models.rows.map((r) => [`${r.make_id}:${nameKey(r.name)}`, r.id])),
     mods: new Map(
@@ -537,6 +573,8 @@ async function ensureCategory(tx: Queryable, d: Dicts, parentId: number | null, 
     newId = res.rows[0].id;
   }
   d.categories.set(key, newId);
+  d.categoryImages.set(newId, null);
+  d.categoryParent.set(newId, parentId);
   return newId;
 }
 
@@ -596,6 +634,17 @@ async function ensureMod(tx: Queryable, d: Dicts, spec: ModSpec): Promise<number
   return id;
 }
 
+/** Изображение группы товаров с учётом иерархии: своя категория -> родительская -> ... -> null. */
+function resolveCategoryImage(d: Dicts, categoryId: number): string | null {
+  let cur: number | null | undefined = categoryId;
+  for (let depth = 0; depth < 10 && cur; depth++) {
+    const img = d.categoryImages.get(cur);
+    if (img) return img;
+    cur = d.categoryParent.get(cur) ?? null;
+  }
+  return null;
+}
+
 /** Модификации строки для привязки: явные из car_mods + «универсальные» для моделей из car_models. */
 function effectiveMods(row: ParsedRow): ModSpec[] {
   const out = [...row.mods];
@@ -625,7 +674,7 @@ async function applyRows(tx: Queryable, rows: ParsedRow[], applicabilityColumns:
   const updated = rows.length - created;
 
   // 1. Справочники и id-шники
-  const prepared: { row: ParsedRow; brandId: number; categoryId: number; modIds: number[] }[] = [];
+  const prepared: { row: ParsedRow; brandId: number; categoryId: number; modIds: number[]; imageUrl: string | null }[] = [];
   for (const row of rows) {
     const brandId = await ensureBrand(tx, d, row.brand);
     const categoryId = await ensureCategoryPath(tx, d, row.categoryPath);
@@ -633,7 +682,10 @@ async function applyRows(tx: Queryable, rows: ParsedRow[], applicabilityColumns:
     if (applicabilityColumns.length) {
       for (const spec of effectiveMods(row)) modIds.push(await ensureMod(tx, d, spec));
     }
-    prepared.push({ row, brandId, categoryId, modIds });
+    // Если в строке нет своей ссылки на фото, а у группы товаров загружено изображение — используем его
+    const categoryImage = resolveCategoryImage(d, categoryId);
+    const imageUrl = !row.ownImage && categoryImage ? categoryImage : row.imageUrl;
+    prepared.push({ row, brandId, categoryId, modIds, imageUrl });
   }
 
   // 2. Товары — батч-upsert по артикулу
@@ -658,7 +710,7 @@ async function applyRows(tx: Queryable, rows: ParsedRow[], applicabilityColumns:
         row.stock,
         row.description,
         row.oemNumber,
-        row.imageUrl,
+        item.imageUrl,
       );
     }
     const sql = `
@@ -671,7 +723,7 @@ async function applyRows(tx: Queryable, rows: ParsedRow[], applicabilityColumns:
         price = EXCLUDED.price,
         stock = EXCLUDED.stock,
         description = ${hasDesc ? 'EXCLUDED.description' : 'products.description'},
-        oem_number = ${hasOem ? 'EXCLUDED.oem_number' : 'products.oem_number'},
+        oem_number = ${hasOem ? 'EXCLUDED.oem_number' : 'COALESCE(products.oem_number, EXCLUDED.oem_number)'},
         image_url = ${hasImage ? 'EXCLUDED.image_url' : 'products.image_url'},
         updated_at = now()
       RETURNING id, article`;
@@ -694,13 +746,19 @@ async function applyRows(tx: Queryable, rows: ParsedRow[], applicabilityColumns:
         const key = `${pid}|${modId}|`;
         if (seen.has(key)) continue;
         seen.add(key);
-        tuples.push([pid, modId, null, null, item.row.priority ?? 0]);
+        tuples.push([pid, modId, null, null, item.row.priority ?? 0, null]);
       }
       for (const v of item.row.vinRanges) {
         const key = `${pid}||${v.prefix}|${v.prefixTo ?? ''}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        tuples.push([pid, null, v.prefix, v.prefixTo, item.row.priority ?? 10]);
+        tuples.push([pid, null, v.prefix, v.prefixTo, item.row.priority ?? 10, null]);
+      }
+      for (const code of item.row.chassisCodes) {
+        const key = pid + '|||' + code.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        tuples.push([pid, null, null, null, item.row.priority ?? 12, code]);
       }
     }
     for (const part of chunk(tuples, 1000)) {
@@ -708,15 +766,22 @@ async function applyRows(tx: Queryable, rows: ParsedRow[], applicabilityColumns:
       const params: unknown[] = [];
       let p = 1;
       for (const t of part) {
-        values.push(`($${p++}, $${p++}, $${p++}, $${p++}, $${p++})`);
+        values.push(`($${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++})`);
         params.push(...t);
       }
       await tx.query(
-        `INSERT INTO product_car_applicability (product_id, car_mod_id, vin_prefix, vin_prefix_to, priority) VALUES ${values.join(', ')}`,
+        `INSERT INTO product_car_applicability (product_id, car_mod_id, vin_prefix, vin_prefix_to, priority, chassis_code) VALUES ${values.join(', ')}`,
         params,
       );
     }
   }
+
+  // 4. Применимость по коду кузова из наименований товаров (source='derived').
+  // Если справочник кодов кузова пуст — шаг ничего не делает.
+  await deriveApplicabilityForProducts(tx, [...productIds.values()]);
+
+  // 5. OEM- и кросс-номера из артикула/наименования/описания для поиска по OEM из каталога.
+  await syncOemRefsForProducts(tx, [...productIds.values()]);
 
   return { created, updated };
 }

@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { useOnline } from '../hooks';
-import { useAuth } from '../store/auth';
 import { useCart } from '../store/cart';
 
 export function Header() {
   const { count } = useCart();
-  const { user } = useAuth();
   const online = useOnline();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -64,13 +62,6 @@ export function Header() {
             >
               Корзина
               {count > 0 && <span className="cart-badge">{count > 99 ? '99+' : count}</span>}
-            </NavLink>
-            <NavLink
-              to="/admin"
-              className={({ isActive }) => `nav__link nav__link--admin${isActive ? ' nav__link--active' : ''}`}
-              onClick={close}
-            >
-              {user ? 'Админ-панель' : 'Вход для админа'}
             </NavLink>
           </nav>
         </div>

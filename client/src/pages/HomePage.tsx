@@ -32,7 +32,20 @@ export function HomePage() {
     return { categories: flattenCategories(categories.items), categoryTree: categories.items, brands: brands.items };
   }, 'refs');
 
-  const queryKey = searchParams.toString();
+  // Параметры подбора (?vin, ?part, ?mod) не влияют на каталог — не перезагружаем его при подборе
+  const queryKey = useMemo(() => {
+    const sp = new URLSearchParams();
+    if (values.q) sp.set('q', values.q);
+    if (values.categoryId) sp.set('categoryId', String(values.categoryId));
+    if (values.brandId) sp.set('brandId', String(values.brandId));
+    if (values.priceMin) sp.set('priceMin', values.priceMin);
+    if (values.priceMax) sp.set('priceMax', values.priceMax);
+    if (values.inStock) sp.set('inStock', '1');
+    if (values.sort && values.sort !== 'default') sp.set('sort', values.sort);
+    if (page > 1) sp.set('page', String(page));
+    return sp.toString();
+  }, [values, page]);
+
   const products = useAsync(() => {
     const sp = new URLSearchParams(queryKey);
     return api.products({
@@ -47,6 +60,14 @@ export function HomePage() {
       limit: 24,
     });
   }, queryKey);
+
+  // Подбор по VIN/номеру кузова — на отдельной странице /selection (витрина и подбор разделены)
+  const onVinSearch = (vin: string, part?: string) => {
+    const sp = new URLSearchParams();
+    if (vin) sp.set('vin', vin);
+    if (part) sp.set('part', part);
+    navigate(`/selection${sp.toString() ? `?${sp.toString()}` : ''}`);
+  };
 
   const updateParams = (patch: Partial<FilterValues> & { page?: number }) => {
     const next = new URLSearchParams(searchParams);
@@ -72,18 +93,18 @@ export function HomePage() {
         <div className="hero__text">
           <h1>Запчасти для вашего автомобиля — точно и быстро</h1>
           <p>
-            Подберите детали по VIN-коду или выберите марку, модель и модификацию. В результатах видно, почему запчасть
-            подходит: по VIN-префиксу или по модификации.
+            Подберите детали по VIN-коду или номеру кузова (frame) на отдельной странице подбора либо просмотрите каталог
+            магазина.
           </p>
           <div className="hero__actions">
             <Link to="/selection" className="btn btn--secondary">
-              Подбор по марке и модели →
+              Подбор по VIN или номеру кузова →
             </Link>
           </div>
         </div>
         <div className="hero__vin card card--flat">
-          <h2>Подбор по VIN</h2>
-          <VinInput onSearch={(vin) => navigate(`/selection?vin=${encodeURIComponent(vin)}`)} />
+          <h2>Подбор по VIN или номеру кузова</h2>
+          <VinInput onSearch={onVinSearch} />
         </div>
       </section>
 

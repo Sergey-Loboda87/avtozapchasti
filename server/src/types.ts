@@ -83,10 +83,14 @@ export interface ParsedRow {
   description: string | null;
   oemNumber: string | null;
   imageUrl: string | null;
+  /** Ссылка на фото задана в самом файле (а не подставлена автоматически) */
+  ownImage: boolean;
   mods: ModSpec[];
   /** Модели без явных модификаций (car_models) — для них создаётся «универсальная» модификация. */
   models: { make: string; model: string }[];
   vinRanges: VinRange[];
+  /** Коды кузова (car_codes): NZE141, BNR34… — применимость «по номеру кузова» */
+  chassisCodes: string[];
   priority: number | null;
 }
 
@@ -121,11 +125,17 @@ export interface Product {
 }
 
 export interface SelectionMatch {
-  source: 'vin' | 'modification';
+  /** vin — точное совпадение по VIN-префиксу; modification — по модификации; chassis — по коду кузова; oem — поиск по OEM/кросс-номеру; candidate — возможное совпадение по марке и годам; part — поиск по наименованию без номера кузова */
+  source: 'vin' | 'modification' | 'chassis' | 'oem' | 'candidate' | 'part';
   priority: number;
   vinPrefix?: string | null;
   vinPrefixTo?: string | null;
   matchedPrefix?: string | null;
+  chassisCode?: string | null;
+  /** OEM-номер, по которому найден товар (для source='oem') */
+  oemNumber?: string | null;
+  /** Все совпавшие OEM-/кросс-номера товара */
+  oemNumbers?: string[];
   mod?: ModInfo | null;
   alsoByModification?: boolean;
 }

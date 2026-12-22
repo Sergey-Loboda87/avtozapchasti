@@ -55,6 +55,7 @@ export function PartTypes({ categories, activeId, onSelect }: Props) {
               title={`${c.name}: ${c.productCount} ${plural(c.productCount ?? 0, 'товар', 'товара', 'товаров')}`}
               onClick={() => onSelect(active ? null : c.id)}
             >
+              {c.imageUrl && <img className="part-type__img" src={c.imageUrl} alt="" loading="lazy" />}
               {c.name}
               <span className="part-type__count">{c.productCount}</span>
             </button>

@@ -251,6 +251,8 @@ describe('каталог и подбор', () => {
     expect(res.body.applicability.mods).toHaveLength(2);
     expect(res.body.applicability.mods[0]).toMatchObject({ makeName: 'Toyota', modelName: 'Camry', yearFrom: 2018, yearTo: 2022 });
     expect(res.body.applicability.vinRanges).toEqual([{ id: expect.any(Number), prefix: 'JTNBE46K', prefixTo: null, priority: 10 }]);
+    // При импорте без колонки image_url подставлена типовая фотография вида запчасти
+    expect(res.body.imageUrl).toBe('/images/parts/brake-pads.jpg');
     expect((await request(app).get('/api/products/99999')).status).toBe(404);
   });
 
@@ -332,6 +334,9 @@ describe('оформление заказа', () => {
     const list = await request(app).get('/api/products?q=KIA-58302');
     productId = list.body.items[0].id;
     initialStock = list.body.items[0].stock;
+    const countBefore = (
+      await request(app).get('/api/admin/orders/new-count').set('Authorization', `Bearer ${managerToken}`)
+    ).body.count;
 
     const res = await request(app).post('/api/orders').send({
       customerName: 'Иван Петров',
@@ -351,9 +356,48 @@ describe('оформление заказа', () => {
 
     const orders = await request(app).get('/api/admin/orders').set('Authorization', `Bearer ${managerToken}`);
     expect(orders.status).toBe(200);
-    expect(orders.body.items[0]).toMatchObject({ number: res.body.number, customerName: 'Иван Петров', total: 6600 });
+    expect(orders.body.items[0]).toMatchObject({ number: res.body.number, customerName: 'Иван Петров', total: 6600, status: 'new' });
     expect(orders.body.items[0].items).toHaveLength(1);
     expect((await request(app).get('/api/admin/orders')).status).toBe(401);
+
+    // колокольчик: счётчик новых заказов
+    const countAfter = await request(app).get('/api/admin/orders/new-count').set('Authorization', `Bearer ${managerToken}`);
+    expect(countAfter.body.count).toBe(countBefore + 1);
+    expect((await request(app).get('/api/admin/orders/new-count')).status).toBe(401);
+
+    // статусы: new → assembled («Заказ собран») → issued («Заказ выдан»)
+    const auth = { Authorization: `Bearer ${managerToken}` };
+    const issueEarly = await request(app).patch(`/api/admin/orders/${res.body.id}/status`).set(auth).send({ status: 'issued' });
+    expect(issueEarly.status).toBe(409);
+    expect(issueEarly.body.error).toContain('собранным');
+
+    const assembled = await request(app)
+      .patch(`/api/admin/orders/${res.body.id}/status`)
+      .set(auth)
+      .send({ status: 'assembled' });
+    expect(assembled.status).toBe(200);
+    expect(assembled.body).toEqual({ id: res.body.id, status: 'assembled' });
+    expect((await request(app).get('/api/admin/orders/new-count').set(auth)).body.count).toBe(countBefore);
+
+    const assembledAgain = await request(app)
+      .patch(`/api/admin/orders/${res.body.id}/status`)
+      .set(auth)
+      .send({ status: 'assembled' });
+    expect(assembledAgain.status).toBe(409);
+
+    const issued = await request(app)
+      .patch(`/api/admin/orders/${res.body.id}/status`)
+      .set(auth)
+      .send({ status: 'issued' });
+    expect(issued.status).toBe(200);
+    expect(issued.body).toEqual({ id: res.body.id, status: 'issued' });
+
+    const badStatus = await request(app)
+      .patch(`/api/admin/orders/${res.body.id}/status`)
+      .set(auth)
+      .send({ status: 'whatever' });
+    expect(badStatus.status).toBe(400);
+    expect((await request(app).patch('/api/admin/orders/999999/status').set(auth).send({ status: 'assembled' })).status).toBe(404);
   });
 
   it('отклоняет заказ при нехватке товара и при ошибках валидации (без частичного списания)', async () => {
@@ -464,5 +508,235 @@ describe('администрирование товаров и справочн�
     const del = await request(app).delete(`/api/admin/brands/${trw.id}`).set(auth);
     expect(del.status).toBe(409);
     expect(del.body.error).toContain('используется');
+  });
+});
+
+describe('изображения групп товаров (категорий)', () => {
+  const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  let brakesId = 0;
+  let kolodkiId = 0;
+  let discCatId = 0;
+  let childUrl = '';
+  let parentUrl = '';
+
+  const uploadImage = (token: string | null, id: number, buf: Buffer, filename = 'group.png', contentType = 'image/png') => {
+    const req = request(app).post(`/api/admin/categories/${id}/image`);
+    if (token) req.set('Authorization', `Bearer ${token}`);
+    return req.attach('file', buf, { filename, contentType });
+  };
+  const findCats = async () => {
+    const items = (await request(app).get('/api/categories')).body.items;
+    const brakes = items.find((c: any) => c.name === 'Тормозная система');
+    return { brakes, kolodki: brakes?.children.find((c: any) => c.name === 'Колодки') };
+  };
+  const productByArticle = async (article: string) => {
+    const items = (await request(app).get('/api/products?q=' + encodeURIComponent(article))).body.items;
+    return items.find((p: any) => p.article === article);
+  };
+
+  it('права доступа и проверка формата изображения', async () => {
+    const { brakes, kolodki } = await findCats();
+    expect(brakes.imageUrl).toBeNull();
+    expect(kolodki.imageUrl).toBeNull();
+    brakesId = brakes.id;
+    kolodkiId = kolodki.id;
+
+    expect((await uploadImage(null, kolodkiId, PNG_1x1)).status).toBe(401);
+    const badExt = await uploadImage(managerToken, kolodkiId, Buffer.from('text'), 'group.txt', 'text/plain');
+    expect(badExt.status).toBe(400);
+    const fake = await uploadImage(managerToken, kolodkiId, Buffer.from('это не картинка'), 'group.png', 'image/png');
+    expect(fake.status).toBe(400);
+    expect(fake.body.error).toContain('изображением');
+    expect((await uploadImage(managerToken, 999999, PNG_1x1)).status).toBe(404);
+  });
+
+  it('загрузка изображения группы применяется к товарам подгруппы', async () => {
+    const res = await uploadImage(managerToken, kolodkiId, PNG_1x1);
+    expect(res.status).toBe(200);
+    expect(res.body.imageUrl).toMatch(/^\/uploads\/groups\/cat-\d+-.+\.png$/);
+    expect(res.body.updatedProducts).toBe(5);
+    childUrl = res.body.imageUrl;
+
+    const { brakes, kolodki } = await findCats();
+    expect(kolodki.imageUrl).toBe(childUrl);
+    expect(brakes.imageUrl).toBeNull(); // родительская группа не затронута
+
+    expect((await productByArticle('TCM-04465')).imageUrl).toBe(childUrl);
+    expect((await productByArticle('UNI-FILTER-1')).imageUrl).toBe('/images/parts/oil-filter.jpg'); // другой вид не затронут
+
+    const file = await request(app).get(childUrl);
+    expect(file.status).toBe(200);
+    expect(file.headers['content-type']).toContain('image/png');
+  });
+
+  it('повторная загрузка заменяет изображение и удаляет старый файл', async () => {
+    const prevUrl = childUrl;
+    const res = await uploadImage(adminToken, kolodkiId, PNG_1x1, 'new.png', 'image/png');
+    expect(res.status).toBe(200);
+    expect(res.body.imageUrl).not.toBe(prevUrl);
+    expect(res.body.updatedProducts).toBe(5);
+    expect((await request(app).get(prevUrl)).status).toBe(404);
+    childUrl = res.body.imageUrl;
+  });
+
+  it('изображение родительской группы применяется к товарам без своего фото и не затирает дочернюю группу', async () => {
+    // создаём подгруппу «Диски» с товаром без фото (image_url = null)
+    const discCat = await request(app).post('/api/admin/categories').set('Authorization', `Bearer ${adminToken}`).send({ name: 'Диски', parentId: brakesId });
+    expect(discCat.status).toBe(201);
+    discCatId = discCat.body.id;
+    const brands = (await request(app).get('/api/brands')).body.items;
+    const discProduct = await request(app).post('/api/admin/products').set('Authorization', `Bearer ${adminToken}`).send({
+      article: 'TEST-DISC-1', name: 'Тормозной диск передний', brandId: brands[0].id, categoryId: discCatId, price: 100, stock: 1,
+    });
+    expect(discProduct.status).toBe(201);
+    expect(discProduct.body.imageUrl).toBeNull();
+
+    const res = await uploadImage(adminToken, brakesId, PNG_1x1);
+    expect(res.status).toBe(200);
+    expect(res.body.updatedProducts).toBe(1); // только товар подгруппы «Диски» без фото
+    parentUrl = res.body.imageUrl;
+
+    const { brakes, kolodki } = await findCats();
+    expect(brakes.imageUrl).toBe(parentUrl);
+    expect(kolodki.imageUrl).toBe(childUrl);
+    expect((await productByArticle('TEST-DISC-1')).imageUrl).toBe(parentUrl);
+    expect((await productByArticle('TCM-04465')).imageUrl).toBe(childUrl); // собственное фото подгруппы сохранено
+  });
+
+  it('удаление: дочерняя группа возвращается к изображению родителя, затем товары — к типовым фото', async () => {
+    const delChild = await request(app).delete(`/api/admin/categories/${kolodkiId}/image`).set('Authorization', `Bearer ${adminToken}`);
+    expect(delChild.status).toBe(200);
+    expect(delChild.body.updatedProducts).toBe(5);
+    expect((await request(app).get(childUrl)).status).toBe(404);
+    expect((await productByArticle('TCM-04465')).imageUrl).toBe(parentUrl); // изображение родительской группы
+    expect((await findCats()).kolodki.imageUrl).toBeNull();
+
+    const delParent = await request(app).delete(`/api/admin/categories/${brakesId}/image`).set('Authorization', `Bearer ${adminToken}`);
+    expect(delParent.status).toBe(200);
+    expect(delParent.body.updatedProducts).toBe(6); // 5 колодок + 1 диск
+    expect((await request(app).get(parentUrl)).status).toBe(404);
+    expect((await productByArticle('TCM-04465')).imageUrl).toBe('/images/parts/brake-pads.jpg');
+    expect((await productByArticle('TEST-DISC-1')).imageUrl).toBe('/images/parts/brake-disc.jpg');
+    const { brakes } = await findCats();
+    expect(brakes.imageUrl).toBeNull();
+
+    // повторное удаление — изображения уже нет
+    expect((await request(app).delete(`/api/admin/categories/${brakesId}/image`).set('Authorization', `Bearer ${adminToken}`)).status).toBe(404);
+    // убираем тестовые данные
+    await request(app).delete('/api/admin/products/' + (await productByArticle('TEST-DISC-1')).id).set('Authorization', `Bearer ${adminToken}`);
+    await request(app).delete('/api/admin/categories/' + discCatId).set('Authorization', `Bearer ${adminToken}`);
+  });
+});
+
+describe('поиск по номеру кузова и справочник кодов кузова', () => {
+  let chassisId = 0;
+  let frameProductId = 0;
+
+  it('CRUD справочника кодов кузова (admin/manager)', async () => {
+    expect((await request(app).get('/api/admin/chassis-codes')).status).toBe(401);
+    expect((await request(app).get('/api/admin/chassis-codes?q=TST').set('Authorization', `Bearer ${managerToken}`)).status).toBe(200);
+
+    const bad = await request(app)
+      .post('/api/admin/chassis-codes')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ code: '!!', makeName: 'TestMake', modelName: 'TestModel' });
+    expect(bad.status).toBe(400);
+
+    const created = await request(app)
+      .post('/api/admin/chassis-codes')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({
+        code: 'tst100-123456',
+        makeName: 'TestMake',
+        modelName: 'TestModel',
+        generation: 'First',
+        yearFrom: 2019,
+        yearTo: 2023,
+        aliases: 'DBA-TST100',
+      });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      code: 'TST100',
+      makeName: 'TestMake',
+      modelName: 'TestModel',
+      generation: 'First',
+      yearFrom: 2019,
+      yearTo: 2023,
+      confidence: 'manual',
+      license: null,
+    });
+    expect(created.body.modId).toBeGreaterThan(0);
+    expect(created.body.aliases).toEqual(['DBA-TST100']);
+    chassisId = created.body.id;
+
+    const dup = await request(app)
+      .post('/api/admin/chassis-codes')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ code: 'TST100', makeName: 'TestMake', modelName: 'Другое имя' });
+    expect(dup.status).toBe(409);
+
+    const list = await request(app).get('/api/admin/chassis-codes?q=TST100').set('Authorization', `Bearer ${managerToken}`);
+    expect(list.status).toBe(200);
+    expect(list.body.items.some((c: any) => c.id === chassisId && c.code === 'TST100')).toBe(true);
+  });
+
+  it('подбор по номеру кузова возвращает товары с применимостью по коду кузова', async () => {
+    const brands = (await request(app).get('/api/brands')).body.items;
+    const cats = (await request(app).get('/api/categories')).body.items;
+    const created = await request(app)
+      .post('/api/admin/products')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        article: 'FRAME-001',
+        name: 'Товар для TST100',
+        brandId: brands[0].id,
+        categoryId: cats[0].id,
+        price: 100,
+        stock: 1,
+        applicability: [{ chassisCode: 'tst100-123456', priority: 15 }],
+      });
+    expect(created.status).toBe(201);
+    frameProductId = created.body.id;
+    expect(created.body.applicability.chassisCodes).toEqual([
+      { id: expect.any(Number), chassisCode: 'TST100', priority: 15, source: 'manual' },
+    ]);
+
+    // Номер кузова с серийным номером
+    const r1 = await request(app).post('/api/selection/vin').send({ query: 'TST100-123456' });
+    expect(r1.status).toBe(200);
+    expect(r1.body).toMatchObject({ kind: 'frame', status: 'resolved', code: 'TST100', serial: '123456' });
+    expect(r1.body.matched).toMatchObject({ code: 'TST100', makeName: 'TestMake', modelName: 'TestModel', generation: 'First', yearFrom: 2019, yearTo: 2023 });
+    const hit = r1.body.products.find((p: any) => p.article === 'FRAME-001');
+    expect(hit.match).toMatchObject({ source: 'chassis', priority: 15, chassisCode: 'TST100' });
+    // ссылки на внешние онлайн-каталоги для открытия каталога по номеру кузова
+    expect(r1.body.catalogs?.[0]).toMatchObject({ id: 'amayama', primary: true, url: 'https://www.amayama.com/en/find?q=TST100-123456' });
+    expect(r1.body.catalogs?.map((c: any) => c.id)).toEqual(['amayama', 'arimas', 'autocompas', 'partsouq', 'jpsheet']);
+
+    // С эмиссионным префиксом, через историческое поле vin
+    const r2 = await request(app).post('/api/selection/vin').send({ vin: 'DBA-TST100-123456' });
+    expect(r2.status).toBe(200);
+    expect(r2.body).toMatchObject({ kind: 'frame', status: 'resolved', code: 'TST100', prefix: 'DBA' });
+
+    // Неизвестный код
+    const miss = await request(app).post('/api/selection/vin').send({ query: 'QQQ000-123456' });
+    expect(miss.status).toBe(200);
+    expect(miss.body.status).toBe('unrecognized');
+    expect(miss.body.products).toEqual([]);
+    expect(miss.body.catalogs?.[0]?.url).toBe('https://www.amayama.com/en/find?q=QQQ000-123456');
+
+    // Некорректный формат
+    const bad = await request(app).post('/api/selection/vin').send({ query: 'NO-VALID-CODE-HERE-XYZ' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.code).toBe('INVALID_VEHICLE_ID');
+  });
+
+  it('удаление кода кузова', async () => {
+    const del = await request(app).delete(`/api/admin/chassis-codes/${chassisId}`).set('Authorization', `Bearer ${adminToken}`);
+    expect(del.status).toBe(204);
+    const after = await request(app).post('/api/selection/vin').send({ query: 'TST100-123456' });
+    expect(after.status).toBe(200);
+    expect(after.body.status).toBe('unrecognized');
+    expect((await request(app).delete(`/api/admin/chassis-codes/${chassisId}`).set('Authorization', `Bearer ${adminToken}`)).status).toBe(404);
+    expect((await request(app).delete(`/api/admin/products/${frameProductId}`).set('Authorization', `Bearer ${adminToken}`)).status).toBe(204);
   });
 });

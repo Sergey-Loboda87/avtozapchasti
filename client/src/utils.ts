@@ -93,6 +93,62 @@ export function validateVinClient(input: string): VinCheck {
   return { valid: true, normalized };
 }
 
+export interface VehicleIdCheck {
+  valid: boolean;
+  /** Нормализованная строка для отправки на сервер */
+  normalized: string;
+  kind: 'vin' | 'frame';
+  error?: string;
+}
+
+/** Проверка «VIN (17 символов) или номер кузова (frame)» на клиенте. */
+export function validateVehicleIdClient(input: string): VehicleIdCheck {
+  const raw = input
+    .trim()
+    .toUpperCase()
+    .replace(/[‐‑‒–—−]/g, '-')
+    .replace(/\s+/g, '');
+  if (!raw) return { valid: false, normalized: '', kind: 'vin', error: 'Введите VIN или номер кузова' };
+  const compact = raw.replace(/-/g, '');
+  if (compact.length === 17 && (!raw.includes('-') || validateVinClient(compact).valid)) {
+    const chk = validateVinClient(compact);
+    return { valid: chk.valid, normalized: chk.normalized, kind: 'vin', error: chk.error };
+  }
+  if (!/^[A-Z0-9-]+$/.test(raw)) {
+    return {
+      valid: false,
+      normalized: raw,
+      kind: 'frame',
+      error: /[А-ЯЁ]/.test(raw)
+        ? 'Допустимы только латинские буквы, цифры и дефис (проверьте раскладку клавиатуры)'
+        : 'Допустимы только латинские буквы, цифры и дефис',
+    };
+  }
+  if (/^-|-$|--/.test(raw)) {
+    return { valid: false, normalized: raw, kind: 'frame', error: 'Лишние дефисы в номере кузова. Пример: NZE141-6012345' };
+  }
+  const codeOk = (x: string) => /^[A-Z0-9]{2,12}$/.test(x);
+  const parts = raw.split('-').filter(Boolean);
+  if (parts.length === 1 && codeOk(parts[0]) && /[A-Z]/.test(parts[0])) {
+    return { valid: true, normalized: parts[0], kind: 'frame' };
+  }
+  if (parts.length === 2) {
+    const [a, b] = parts;
+    if (codeOk(a) && /^\d{1,8}$/.test(b)) return { valid: true, normalized: a + '-' + b, kind: 'frame' };
+    if (/^[A-Z]{1,4}$/.test(a) && codeOk(b)) return { valid: true, normalized: a + '-' + b, kind: 'frame' };
+  }
+  if (parts.length === 3) {
+    const [a, b, c] = parts;
+    if (/^[A-Z0-9]{1,4}$/.test(a) && codeOk(b) && /^\d{1,8}$/.test(c)) return { valid: true, normalized: a + '-' + b + '-' + c, kind: 'frame' };
+  }
+  return {
+    valid: false,
+    normalized: raw,
+    kind: 'frame',
+    error: 'Не удалось разобрать номер кузова. Пример: NZE141-6012345 или DBA-NZE141-6012345',
+  };
+}
+
 export function plural(n: number, one: string, few: string, many: string): string {
   const mod10 = n % 10;
   const mod100 = n % 100;

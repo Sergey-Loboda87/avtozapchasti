@@ -10,6 +10,40 @@ interface Props {
 }
 
 export function MatchBadge({ match }: { match: SelectionMatch }) {
+  if (match.source === 'oem') {
+    const nums = match.oemNumbers?.length ? match.oemNumbers : match.oemNumber ? [match.oemNumber] : [];
+    return (
+      <span className="badge badge--chassis" title="Совпадение по OEM- или кросс-номеру (номеру аналога)">
+        Подходит по OEM-номеру
+        {nums.length ? <span className="badge__detail"> · {nums.slice(0, 2).join(', ')}</span> : null}
+      </span>
+    );
+  }
+  if (match.source === 'part') {
+    return (
+      <span className="badge badge--mod" title="Найдено по наименованию запчасти без номера кузова — проверьте применимость по автомобилю или OEM-номеру">
+        По наименованию · проверьте применимость
+      </span>
+    );
+  }
+  if (match.source === 'candidate') {
+    return (
+      <span
+        className="badge badge--mod"
+        title="Возможное совпадение: марка и годы выпуска совпадают, модель в наименовании товара не указана — сверьте применимость по OEM-номеру в каталоге"
+      >
+        Возможное совпадение · проверьте OEM
+      </span>
+    );
+  }
+  if (match.source === 'chassis') {
+    return (
+      <span className="badge badge--chassis" title="Совпадение по коду кузова (номеру кузова)">
+        Подходит по коду кузова
+        {match.chassisCode ? <span className="badge__detail"> · {match.chassisCode}</span> : null}
+      </span>
+    );
+  }
   if (match.source === 'vin') {
     const source = match.vinPrefixTo
       ? `${match.vinPrefix}…${match.vinPrefixTo}`

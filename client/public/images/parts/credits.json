@@ -1,0 +1,509 @@
+{
+  "note": "Типовые фотографии видов запчастей из Wikimedia Commons. Лицензии указаны для каждой фотографии; для CC BY / CC BY-SA требуется указание автора и лицензии при публикации.",
+  "files": {
+    "oil-seal.jpg": {
+      "slug": "oil-seal",
+      "title": "Assortment of oil seals.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Assortment_of_oil_seals.jpg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Qingshansealing",
+      "credit": "Own work"
+    },
+    "hydraulic-seal.jpg": {
+      "slug": "hydraulic-seal",
+      "title": "Gufero s prachovkou (001).jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Gufero_s_prachovkou_(001).jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "author": "Juandev",
+      "credit": "Own work"
+    },
+    "suspension-bushing.jpg": {
+      "slug": "suspension-bushing",
+      "title": "Silentblock 500 1.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Silentblock_500_1.jpg",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "Cav",
+      "credit": "Own work"
+    },
+    "shock-absorber.jpg": {
+      "slug": "shock-absorber",
+      "title": "Amortiguador Corven Renault Clio - (2).jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Amortiguador_Corven_Renault_Clio_-_(2).jpg",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "author": "Just a Man",
+      "credit": "Own work"
+    },
+    "wheel-hub-bearing.jpg": {
+      "slug": "wheel-hub-bearing",
+      "title": "Wheel hub assembly.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Wheel_hub_assembly.jpg",
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "author": "Cschirp",
+      "credit": "Own work"
+    },
+    "engine-mount.jpg": {
+      "slug": "engine-mount",
+      "title": "Silentblock 500 1.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Silentblock_500_1.jpg",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "Cav",
+      "credit": "Own work"
+    },
+    "coil-spring.jpg": {
+      "slug": "coil-spring",
+      "title": "Compression springs for trucks.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Compression_springs_for_trucks.jpg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Spielvogel For a gallery of some more of my uploaded pictures see: here.",
+      "credit": "Own work"
+    },
+    "brake-pads.jpg": {
+      "slug": "brake-pads",
+      "title": "Brake pad.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Brake_pad.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "author": "A7N8X",
+      "credit": "Own work"
+    },
+    "stabilizer-link.jpg": {
+      "slug": "stabilizer-link",
+      "title": "Aygo C1 Stabilisatorkoppelstange IMG 20161112 173104126.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Aygo_C1_Stabilisatorkoppelstange_IMG_20161112_173104126.jpg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Hans Haase",
+      "credit": "Own work"
+    },
+    "repair-kit.jpg": {
+      "slug": "repair-kit",
+      "title": "Gaskets.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Gaskets.jpg",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "Sonett72 at English Wikipedia",
+      "credit": "Transferred from en.wikipedia to Commons."
+    },
+    "gasket.jpg": {
+      "slug": "gasket",
+      "title": "Head gasket.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Head_gasket.jpg",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "author": "Honda CB77 Restoration",
+      "credit": "https://www.flickr.com/photos/1962_cb77_restore/3350457577/"
+    },
+    "tie-rod-end.jpg": {
+      "slug": "tie-rod-end",
+      "title": "Tie rod end.jpeg",
+      "source": "https://commons.wikimedia.org/wiki/File:Tie_rod_end.jpeg",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "author": "Craig Howell",
+      "credit": "New upper and lower ball joints, tie rod ends, boots, shocks and brake pads."
+    },
+    "tie-rod.jpg": {
+      "slug": "tie-rod",
+      "title": "Power steering rack.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Power_steering_rack.jpg",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "author": "l0lnix",
+      "credit": "IMG_5046"
+    },
+    "serpentine-belt.jpg": {
+      "slug": "serpentine-belt",
+      "title": "Keilripp.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Keilripp.jpg",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "Ulfbastel",
+      "credit": "Own work"
+    },
+    "air-filter.jpg": {
+      "slug": "air-filter",
+      "title": "Air filter for Toyota 1KR-FE.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Air_filter_for_Toyota_1KR-FE.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "author": "Ilya Plekhanov",
+      "credit": "Own work"
+    },
+    "ball-joint.jpg": {
+      "slug": "ball-joint",
+      "title": "Spindle joint.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Spindle_joint.jpg",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "author": "Craig Howell",
+      "credit": "New upper and lower ball joints, tie rod ends, boots, shocks and brake pads."
+    },
+    "v-belt.jpg": {
+      "slug": "v-belt",
+      "title": "Keilriemen PKW.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Keilriemen_PKW.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "author": null,
+      "credit": null
+    },
+    "timing-belt.jpg": {
+      "slug": "timing-belt",
+      "title": "Replacing a timing belt.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Replacing_a_timing_belt.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "author": "Petar Milošević",
+      "credit": "Own work"
+    },
+    "brake-shoes.jpg": {
+      "slug": "brake-shoes",
+      "title": "Brake shoes.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Brake_shoes.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "author": "Maly LOLek",
+      "credit": "Own work"
+    },
+    "belt-tensioner.jpg": {
+      "slug": "belt-tensioner",
+      "title": "Tendeur courroie alternateur automobile.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Tendeur_courroie_alternateur_automobile.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "author": "CZmarlin — Christopher Ziemnowicz, releases all rights but a photo credit would be appreciated if this image is used anywhere other than Wikipedia. Please leave",
+      "credit": "This file was derived from: Anadol FW11 Kent 1.6 engine.jpg: 1966 AMC Ambassador 990 4-sp convertible AACA Iowa k.jpg:"
+    },
+    "clutch-disc.jpg": {
+      "slug": "clutch-disc",
+      "title": "Clutchdisc.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Clutchdisc.jpg",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "w:User:Sonett72 and originally uploaded to w:Image:Clutchdisc.jpg Sonett72 (49901 bytes) (clutch disc)",
+      "credit": "Own work"
+    },
+    "water-pump.jpg": {
+      "slug": "water-pump",
+      "title": "Polo 1.4L engine water pump replacement.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Polo_1.4L_engine_water_pump_replacement.jpg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Maxmaino",
+      "credit": "Own work"
+    },
+    "oil-filter.jpg": {
+      "slug": "oil-filter",
+      "title": "Bosch Oil Filter.JPG",
+      "source": "https://commons.wikimedia.org/wiki/File:Bosch_Oil_Filter.JPG",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Schumi4ever",
+      "credit": "Own work"
+    },
+    "fuel-filter.jpg": {
+      "slug": "fuel-filter",
+      "title": "Car fuel pre-filter.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Car_fuel_pre-filter.jpg",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "author": "Shixart1985",
+      "credit": "Own work"
+    },
+    "strut-mount.jpg": {
+      "slug": "strut-mount",
+      "title": "Federbein.JPG",
+      "source": "https://commons.wikimedia.org/wiki/File:Federbein.JPG",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "Bukk",
+      "credit": "Own work"
+    },
+    "universal-joint.jpg": {
+      "slug": "universal-joint",
+      "title": "Universal joint 3slash8 inches.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Universal_joint_3slash8_inches.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "author": "Kae",
+      "credit": "Own work"
+    },
+    "brake-hose.jpg": {
+      "slug": "brake-hose",
+      "title": "Evolity Stahlflex Bremsleitung.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Evolity_Stahlflex_Bremsleitung.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "author": "Matthias1203",
+      "credit": "{Evolity Brakes, SR-Handel GmbH}"
+    },
+    "spark-plug.jpg": {
+      "slug": "spark-plug",
+      "title": "Bujía Bosch Yttrium Super Plus.JPG",
+      "source": "https://commons.wikimedia.org/wiki/File:Buj%C3%ADa_Bosch_Yttrium_Super_Plus.JPG",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Schumi4ever",
+      "credit": "Own work"
+    },
+    "control-arm.jpg": {
+      "slug": "control-arm",
+      "title": "Double wishbone suspension.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Double_wishbone_suspension.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "author": "RB30DE",
+      "credit": "Own work"
+    },
+    "ignition-coil.jpg": {
+      "slug": "ignition-coil",
+      "title": "Igncoil.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Igncoil.jpg",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "Sonett72 at English Wikipedia",
+      "credit": "Transferred from en.wikipedia to Commons."
+    },
+    "thermostat.jpg": {
+      "slug": "thermostat",
+      "title": "Replacement Thermostat.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Replacement_Thermostat.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "author": "Hoikka1",
+      "credit": "Own work"
+    },
+    "car-bulb.jpg": {
+      "slug": "car-bulb",
+      "title": "Bosch H7.JPG",
+      "source": "https://commons.wikimedia.org/wiki/File:Bosch_H7.JPG",
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "author": "Beemwej",
+      "credit": "Own work"
+    },
+    "sensor.jpg": {
+      "slug": "sensor",
+      "title": "LambdasondeRB.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:LambdasondeRB.jpg",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "Schrauber5",
+      "credit": "http://de.wikipedia.org/wiki/Bild:LambdasondeRB.jpg (selbst fotografiert)"
+    },
+    "cv-boot.jpg": {
+      "slug": "cv-boot",
+      "title": "2008-04-23 Cracked CV boot.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:2008-04-23_Cracked_CV_boot.jpg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Ildar Sagdejev (Specious)",
+      "credit": "Own work"
+    },
+    "exhaust-gasket.jpg": {
+      "slug": "exhaust-gasket",
+      "title": "CRX OEM Muffler b.JPG",
+      "source": "https://commons.wikimedia.org/wiki/File:CRX_OEM_Muffler_b.JPG",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "CrowzRSA",
+      "credit": "Own work"
+    },
+    "wiper-blade.jpg": {
+      "slug": "wiper-blade",
+      "title": "Car windshield wiper displayed.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Car_windshield_wiper_displayed.jpg",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "author": "Shixart1985",
+      "credit": "Own work"
+    },
+    "piston-rings.jpg": {
+      "slug": "piston-rings",
+      "title": "47mm piston rings.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:47mm_piston_rings.jpg",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "The original uploader was Kallemax at English Wikipedia.",
+      "credit": "Transferred from en.wikipedia to Commons."
+    },
+    "cabin-filter.jpg": {
+      "slug": "cabin-filter",
+      "title": "Kabinenluftfilter Produktfamilie01.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Kabinenluftfilter_Produktfamilie01.jpg",
+      "license": "CC BY-SA 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
+      "author": "evitomotua",
+      "credit": "von helsa-automotive zur Verfügung gestellt"
+    },
+    "relay.jpg": {
+      "slug": "relay",
+      "title": "AutomotiveRelay.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:AutomotiveRelay.jpg",
+      "license": "CC SA 1.0",
+      "licenseUrl": "http://creativecommons.org/licenses/sa/1.0/",
+      "author": "Leonard G. at English Wikipedia",
+      "credit": "Original text: Image by en:User:Leonard G."
+    },
+    "ball-bearing.jpg": {
+      "slug": "ball-bearing",
+      "title": "1950s ball bearing 129 HA by Swedish company SKF made in Sweden.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:1950s_ball_bearing_129_HA_by_Swedish_company_SKF_made_in_Sweden.jpg",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "author": "R. Henrik Nilsson",
+      "credit": "Own work"
+    },
+    "engine-bearing.jpg": {
+      "slug": "engine-bearing",
+      "title": "Gleitlager.JPG",
+      "source": "https://commons.wikimedia.org/wiki/File:Gleitlager.JPG",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "author": "Benutzer:BerndB",
+      "credit": "Self-photographed"
+    },
+    "brake-disc.jpg": {
+      "slug": "brake-disc",
+      "title": "Ventilated Plain (Smooth) Brake Rotor.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Ventilated_Plain_(Smooth)_Brake_Rotor.jpg",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "author": "Atharv Chandel",
+      "credit": "Own work"
+    },
+    "carbon-brush.jpg": {
+      "slug": "carbon-brush",
+      "title": "Carbon brushes.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Carbon_brushes.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "author": "Stan Zurek",
+      "credit": "Own work"
+    },
+    "spark-plug-wires.jpg": {
+      "slug": "spark-plug-wires",
+      "title": "Duraspark II distributor, cap and HT (high tension) wires.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Duraspark_II_distributor,_cap_and_HT_(high_tension)_wires.jpg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Bill Wrigley",
+      "credit": "Own work"
+    },
+    "ignition-contacts.jpg": {
+      "slug": "ignition-contacts",
+      "title": "Breakerpoints.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Breakerpoints.jpg",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "Sonett72 at English Wikipedia",
+      "credit": "Transferred from en.wikipedia to Commons."
+    },
+    "radiator-cap.jpg": {
+      "slug": "radiator-cap",
+      "title": "Kühlerdeckel, Volkswagen Passat B1, SahiFa Braunschweig, AP3Q0130 edit.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:K%C3%BChlerdeckel,_Volkswagen_Passat_B1,_SahiFa_Braunschweig,_AP3Q0130_edit.jpg",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "author": "Christoph Braun",
+      "credit": "Own work"
+    },
+    "car-fuse.jpg": {
+      "slug": "car-fuse",
+      "title": "Closeup of the car fuses.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Closeup_of_the_car_fuses.jpg",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "author": "Shixart1985",
+      "credit": "Own work"
+    },
+    "clutch-cylinder.jpg": {
+      "slug": "clutch-cylinder",
+      "title": "Clutch servo cylinder.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Clutch_servo_cylinder.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "author": "Panoha",
+      "credit": "Own work"
+    },
+    "radiator-hose.jpg": {
+      "slug": "radiator-hose",
+      "title": "Radiator Hose on Rusted Bed Springs (46017879962).jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Radiator_Hose_on_Rusted_Bed_Springs_(46017879962).jpg",
+      "license": "CC BY-SA 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+      "author": "Chris Hunkeler from Carlsbad, California, USA",
+      "credit": "Radiator Hose on Rusted Bed Springs"
+    },
+    "idler-arm.jpg": {
+      "slug": "idler-arm",
+      "title": "Idler Arm Navistar Truck.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Idler_Arm_Navistar_Truck.jpg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "author": "Royalbroil",
+      "credit": "Own work"
+    },
+    "spare-parts.jpg": {
+      "slug": "spare-parts",
+      "title": "New upper and lower ball joints, tie rod ends, boots, shocks and brake pads. (3517829024).jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:New_upper_and_lower_ball_joints,_tie_rod_ends,_boots,_shocks_and_brake_pads._(3517829024).jpg",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "author": "Craig Howell",
+      "credit": "New upper and lower ball joints, tie rod ends, boots, shocks and brake pads."
+    },
+    "steering-damper.jpg": {
+      "slug": "steering-damper",
+      "title": "Steeringdamper.JPG",
+      "source": "https://commons.wikimedia.org/wiki/File:Steeringdamper.JPG",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "Bumper12",
+      "credit": "Own work"
+    },
+    "cv-joint.jpg": {
+      "slug": "cv-joint",
+      "title": "CV joint half axle.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:CV_joint_half_axle.jpg",
+      "license": "Public domain",
+      "licenseUrl": null,
+      "author": "BiH",
+      "credit": "Digital camera"
+    },
+    "release-bearing.jpg": {
+      "slug": "release-bearing",
+      "title": "Clutch release (553673879).jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Clutch_release_(553673879).jpg",
+      "license": "CC BY-SA 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+      "author": "dave_7 from Lethbridge, Canada",
+      "credit": "Clutch release"
+    },
+    "clutch-pressure-plate.jpg": {
+      "slug": "clutch-pressure-plate",
+      "title": "Cutch cover.JPG",
+      "source": "https://commons.wikimedia.org/wiki/File:Cutch_cover.JPG",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "author": "100yen 11:59, 1 October 2006 (UTC)",
+      "credit": "100yen 11:59, 1 October 2006 (UTC)"
+    },
+    "valve-stem-seal.jpg": {
+      "slug": "valve-stem-seal",
+      "title": "Assortment of oil seals 2.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Assortment_of_oil_seals_2.jpg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Qingshansealing",
+      "credit": "Own work"
+    }
+  }
+}

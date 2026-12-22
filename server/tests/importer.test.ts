@@ -191,6 +191,10 @@ describe('parseWorkbook', () => {
     expect(catByArticle['T09RV1EMZ (RBI)']).toBe('Картриджи подушек двигателя');
     expect(catByArticle[longArticle.toUpperCase()]).toBe('Прочие запчасти');
     expect(catByArticle['MR297932 (KISHI) (ПОДШИПНИК)']).toBe('Подшипники');
+    const imgByArticle = Object.fromEntries((await db.query('SELECT article, image_url FROM products')).rows.map((r) => [r.article, r.image_url]));
+    expect(imgByArticle['T09RV1EMZ (RBI)']).toBe('/images/parts/engine-mount.jpg');
+    expect(imgByArticle[longArticle.toUpperCase()]).toBe('/images/parts/spare-parts.jpg');
+    expect(imgByArticle['MR297932 (KISHI) (ПОДШИПНИК)']).toBe('/images/parts/ball-bearing.jpg');
     const kyb = products.rows.find((r) => r.article === longArticle.toUpperCase());
     expect(kyb).toMatchObject({ price: 1600, stock: 4 });
   });
@@ -281,6 +285,13 @@ describe('runImport: apply', () => {
     expect(app.rows.filter((r) => r.carModId !== null)).toHaveLength(2);
     const vin = app.rows.find((r) => r.vinPrefix)!;
     expect(vin).toMatchObject({ vinPrefix: 'JTNBE46K', carModId: null, priority: 10 });
+
+    // Типовые фотографии видов запчастей проставляются автоматически
+    const imgRows = await db.query("SELECT article, image_url FROM products WHERE article IN ('TCM-04465','UNI-FILTER-1') ORDER BY article");
+    expect(Object.fromEntries(imgRows.rows.map((r) => [r.article, r.image_url]))).toEqual({
+      'TCM-04465': '/images/parts/brake-pads.jpg',
+      'UNI-FILTER-1': '/images/parts/oil-filter.jpg',
+    });
 
     // Товар без применимости
     const noApp = await db.query(
@@ -423,5 +434,84 @@ describe('runImport: apply', () => {
 
     const dry = await runImport(db, makeXlsx(rows), { mode: 'dry_run', fileName: 'big.xlsx' });
     expect(dry.totals).toMatchObject({ created: 0, updated: 1200 });
+  });
+});
+
+describe('runImport: изображения групп товаров', () => {
+  it('применяет изображение группы по иерархии и не затирает собственную ссылку из файла', async () => {
+    const groupImg = '/uploads/groups/cat-test.png';
+    await runImport(db, makeXlsx([BASE_HEADER, ['BASE-1', 'Колодки тормозные', 'TRW', 100, 1, 'Тормозная система/Колодки']]), { mode: 'apply', fileName: 'base.xlsx' });
+    // изображение загружено для родительской группы «Тормозная система»
+    await db.query("UPDATE categories SET image_url = $1 WHERE name = 'Тормозная система'", [groupImg]);
+
+    const report = await runImport(db, makeXlsx([
+      [...BASE_HEADER, 'image_url'],
+      ['GRP-1', 'Колодки тормозные передние', 'TRW', 100, 1, 'Тормозная система/Колодки', ''],
+      ['OWN-1', 'Колодки тормозные задние', 'TRW', 100, 1, 'Тормозная система/Колодки', 'https://cdn.example.com/own.jpg'],
+      ['OTHER-1', 'Фильтр масляный', 'MANN', 50, 1, 'Фильтры', ''],
+    ]), { mode: 'apply', fileName: 'group.xlsx' });
+    expect(report.status).toBe('completed');
+    const r1 = await db.query("SELECT article, image_url FROM products WHERE article IN ('GRP-1','OWN-1','OTHER-1') ORDER BY article");
+    expect(Object.fromEntries(r1.rows.map((r) => [r.article, r.image_url]))).toEqual({
+      'GRP-1': groupImg,
+      'OWN-1': 'https://cdn.example.com/own.jpg',
+      'OTHER-1': '/images/parts/oil-filter.jpg',
+    });
+
+    // файл без колонки image_url: новая позиция тоже получает изображение родительской группы
+    const report2 = await runImport(db, makeXlsx([BASE_HEADER, ['GRP-2', 'Колодки тормозные', 'TRW', 100, 1, 'Тормозная система/Колодки']]), { mode: 'apply', fileName: 'group2.xlsx' });
+    expect(report2.status).toBe('completed');
+    const p2 = (await db.query("SELECT image_url FROM products WHERE article = 'GRP-2'")).rows[0];
+    expect(p2.image_url).toBe(groupImg);
+  });
+});
+
+describe('runImport: коды кузова (car_codes)', () => {
+  it('ошибки в колонке car_codes привязываются к строке', () => {
+    const buf = makeXlsx([
+      [...BASE_HEADER, 'car_codes'],
+      ['OK-1', 'Товар', 'TRW', 100, 1, 'Кат', 'NZE141-6012345, DBA-ZRE172'],
+      ['BAD-1', 'Товар', 'TRW', 100, 1, 'Кат', '123456'],
+      ['BAD-2', 'Товар', 'TRW', 100, 1, 'Кат', 'ДЕ3FS-12345'],
+      ['BAD-3', 'Товар', 'TRW', 100, 1, 'Кат', 'JZA80--B'],
+    ]);
+    const r = parseWorkbook(buf);
+    expect(r.rows.map((x) => x.article)).toEqual(['OK-1']);
+    expect(r.rows[0].chassisCodes).toEqual(['NZE141', 'ZRE172']);
+    expect(r.errors).toHaveLength(3);
+    expect(r.errors.map((e) => e.row)).toEqual([3, 4, 5]);
+    expect(r.errors.every((e) => e.field === 'car_codes' && e.code === 'APPLICABILITY')).toBe(true);
+  });
+});
+
+describe('runImport: OEM-номер из артикула', () => {
+  it('заполняет oem_number из артикула «НОМЕР (БРЕНД)», если колонка oem_number не задана или пустая', async () => {
+    // без колонки oem_number
+    const r1 = parseWorkbook(makeXlsx([
+      BASE_HEADER,
+      ['LB82-34-156B (KISHI)', 'Втулка стабилизатора', 'KISHIMOTO', 145, 8, 'Втулки'],
+      ['341375 (R) (AS)', 'Втулка (внутренний код)', 'AS', 100, 1, 'Втулки'],
+    ]));
+    expect(r1.rows.find((r) => r.article === 'LB82-34-156B (KISHI)')!.oemNumber).toBe('LB82-34-156B');
+    expect(r1.rows.find((r) => r.article === '341375 (R) (AS)')!.oemNumber).toBeNull();
+
+    // колонка есть: явное значение приоритетнее, пустая ячейка — извлечение из артикула
+    const r2 = parseWorkbook(makeXlsx([
+      [...BASE_HEADER, 'oem_number'],
+      ['12371-74341 (RBI)/12371-74470', 'Подушка двигателя', 'RBI', 500, 2, 'Втулки', ''],
+      ['T09RV1EMZ (RBI)', 'Картридж', 'FEBEST', 280, 2, 'Втулки', '99999-00000'],
+    ]));
+    expect(r2.rows.find((r) => r.article === '12371-74341 (RBI)/12371-74470')!.oemNumber).toBe('12371-74341');
+    expect(r2.rows.find((r) => r.article === 'T09RV1EMZ (RBI)')!.oemNumber).toBe('99999-00000');
+
+    // apply: значение сохраняется в БД, а повторный импорт без колонки oem_number его не затирает
+    const report = await runImport(db, makeXlsx([
+      BASE_HEADER,
+      ['LB82-34-156B (KISHI)', 'Втулка стабилизатора', 'KISHIMOTO', 145, 8, 'Втулки'],
+    ]), { mode: 'apply', fileName: 'oem.xlsx' });
+    expect(report.status).toBe('completed');
+    const row = (await db.query("SELECT oem_number FROM products WHERE article = 'LB82-34-156B (KISHI)'")).rows[0];
+    expect(row.oem_number).toBe('LB82-34-156B');
+    expect((await db.query("SELECT COUNT(*)::int AS c FROM products WHERE oem_number = 'LB82-34-156B'")).rows[0].c).toBe(1);
   });
 });

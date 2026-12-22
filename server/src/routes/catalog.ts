@@ -14,8 +14,10 @@ import {
   listProducts,
   parseProductQuery,
   requireId,
+  searchProductsByOem,
+  suggestPartNames,
 } from '../services/catalog.js';
-import { selectByVin } from '../services/selection.js';
+import { searchProductsByPart, selectByVin } from '../services/selection.js';
 
 /** Публичные маршруты каталога, подбора и справочников. */
 export function createCatalogRouter(db: Db): Router {
@@ -75,13 +77,53 @@ export function createCatalogRouter(db: Db): Router {
     '/selection/vin',
     rateLimit({ windowMs: 60 * 1000, max: 120, message: 'Слишком много запросов подбора. Подождите минуту.' }),
     async (req, res) => {
-      const vin = req.body?.vin;
+      // Принимаем «vin» (историческое имя) или «query»: VIN (17 символов) либо номер кузова (NZE141-6012345)
+      const vin = req.body?.vin ?? req.body?.query;
       let modId: number | null = null;
       if (req.body?.modId !== undefined && req.body?.modId !== null && req.body?.modId !== '') {
         modId = Number(req.body.modId);
         if (!Number.isInteger(modId) || modId <= 0) throw new HttpError(400, 'Некорректный id модификации');
       }
-      res.json(await selectByVin(db, vin, modId));
+      let chassisId: number | null = null;
+      if (req.body?.chassisId !== undefined && req.body?.chassisId !== null && req.body?.chassisId !== '') {
+        chassisId = Number(req.body.chassisId);
+        if (!Number.isInteger(chassisId) || chassisId <= 0) throw new HttpError(400, 'Некорректный id кода кузова');
+      }
+      // наименование запчасти рядом с номером кузова/VIN: выводим OEM-номера подходящих товаров
+      const rawPart = req.body?.part ?? req.body?.partName ?? req.body?.partQuery;
+      let part: string | null = null;
+      if (rawPart !== undefined && rawPart !== null) {
+        part = String(rawPart).trim();
+        if (part.length > 120) throw new HttpError(400, 'Наименование запчасти длиннее 120 символов', undefined, 'INVALID_PART');
+      }
+      res.json(await selectByVin(db, vin, modId, chassisId, part));
+    },
+  );
+
+  // ----------------- Подсказки наименования запчасти из каталога --------------
+  router.get('/selection/part-suggest', async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    res.json(await suggestPartNames(db, q));
+  });
+
+  // --------------- Поиск только по наименованию запчасти (без номера) -----------
+  router.get(
+    '/selection/part',
+    rateLimit({ windowMs: 60 * 1000, max: 120, message: 'Слишком много запросов поиска. Подождите минуту.' }),
+    async (req, res) => {
+      const q = typeof req.query.q === 'string' ? req.query.q : '';
+      res.json(await searchProductsByPart(db, q));
+    },
+  );
+
+  // --------------------- Подбор по OEM-номеру из каталога ---------------------
+  // Шаг регламента: номер кузова → каталог производителя → OEM-номер → поиск товаров и аналогов.
+  router.get(
+    '/selection/oem',
+    rateLimit({ windowMs: 60 * 1000, max: 120, message: 'Слишком много запросов поиска. Подождите минуту.' }),
+    async (req, res) => {
+      const q = typeof req.query.q === 'string' ? req.query.q : '';
+      res.json(await searchProductsByOem(db, q));
     },
   );
 
