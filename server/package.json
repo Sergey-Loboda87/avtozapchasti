@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "sample": "tsx scripts/make-sample-xlsx.ts",
+    "import:1c77": "tsx scripts/import-1c77.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
