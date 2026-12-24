@@ -171,27 +171,6 @@ function VehicleBanner({
         </div>
       )}
 
-      {vehicle.catalogs.length > 0 && (
-        <div className="rsearch-catalogs">
-          <div className="rsearch-catalogs__title">Каталоги запчастей для этого автомобиля</div>
-          <div className="rsearch-catalogs__list">
-            {vehicle.catalogs.map((c) => (
-              <a
-                key={c.id}
-                className={`btn btn--sm ${c.primary ? 'btn--primary' : 'btn--ghost'}`}
-                href={c.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={c.description}
-              >
-                {c.kind === 'decoder' ? 'Декодер: ' : ''}
-                {c.name} ↗
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className="rsearch-vehicle__actions">
         <Link to={vehicle.selectionUrl} className="btn btn--ghost btn--sm">
           Все запчасти по этому автомобилю →
@@ -368,6 +347,10 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
       ];
   const hasCategoryTree = categories.length > 0 && Object.keys(result?.categoryCounts ?? {}).length > 0;
   const hasSidebar = hasCategoryTree || brands.length > 0 || (result?.partial.total ?? 0) > 0;
+  const hasRightPanel =
+    !!result &&
+    result.kind === 'vehicle' &&
+    ((result.vehicle?.catalogs.length ?? 0) > 0 || result.schemes.length > 0);
   const partialVisible = !!result && result.partial.total > 0 && showPartial;
   const nothingFound = !!result && !error && result.totalAll === 0 && result.partial.total === 0;
   const mainTerm = q || result?.query || '';
@@ -384,6 +367,9 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
     <div>
       <div className="rsearch-head">
         <div>
+          <Link to="/" className="rsearch-back-link">
+            ← В каталог
+          </Link>
           <h2 className="rsearch-title">Результаты поиска</h2>
           <div className="rsearch-query">
             {queryLabel}: <strong>{mainTerm}</strong>
@@ -420,7 +406,11 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
       {loading && !result && !error && <div className="loading">Ищем по базе каталога…</div>}
 
       {result && (
-        <div className={`rsearch-layout${hasSidebar ? '' : ' rsearch-layout--full'}`}>
+        <div
+          className={`rsearch-layout${hasSidebar ? '' : ' rsearch-layout--full'}${
+            hasRightPanel ? ' rsearch-layout--three' : ''
+          }`}
+        >
           {hasSidebar && (
             <aside className="rsearch-sidebar card card--flat" aria-label="Фильтры результатов поиска">
               {hasCategoryTree && (
@@ -478,10 +468,6 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
           <div className={`rsearch-main${loading ? ' rsearch-main--loading' : ''}`} aria-busy={loading}>
             {result.vehicle && (
               <VehicleBanner vehicle={result.vehicle} onChooseChassis={onChooseChassis} onChooseMod={onChooseMod} />
-            )}
-
-            {result.kind === 'vehicle' && result.schemes.length > 0 && (
-              <SchemesCatalog schemes={result.schemes} activeCategoryId={categoryId} onSelect={setCategoryId} />
             )}
 
             {result.suggestions.length > 0 && (
@@ -567,6 +553,35 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
               </div>
             )}
           </div>
+
+          {hasRightPanel && (
+            <aside className="rsearch-right card card--flat" aria-label="Схемы узлов из онлайн-каталога">
+              {result.vehicle && result.vehicle.catalogs.length > 0 && (
+                <div className="rsearch-online-catalogs">
+                  <h3>Схемы узлов из онлайн-каталога</h3>
+                  <p className="muted">Оригинальные схемы узлов и номера деталей откроются в онлайн-каталоге:</p>
+                  <div className="rsearch-online-catalogs__list">
+                    {result.vehicle.catalogs.map((c) => (
+                      <a
+                        key={c.id}
+                        className={`btn btn--sm btn--block ${c.primary ? 'btn--primary' : 'btn--ghost'}`}
+                        href={c.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={c.description}
+                      >
+                        {c.kind === 'decoder' ? 'Декодер: ' : ''}
+                        {c.name} ↗
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {result.schemes.length > 0 && (
+                <SchemesCatalog schemes={result.schemes} activeCategoryId={categoryId} onSelect={setCategoryId} />
+              )}
+            </aside>
+          )}
         </div>
       )}
     </div>

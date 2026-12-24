@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { CategoryTree } from '../components/CategoryTree';
 import { Filters, type FilterValues } from '../components/Filters';
@@ -168,180 +168,171 @@ export function HomePage() {
 
   return (
     <div>
-      <section className="hero hero--solo">
-        <div className="hero__text">
-          <h1>Запчасти для вашего автомобиля — точно и быстро</h1>
-          <p>
-            Найдите деталь по номеру (артикул, OEM или кросс-номер) или наименованию в поиске каталога ниже, а по
-            номеру кузова или VIN — в поле «Каталоги». Поиск, каталог и схемы — на одной странице.
-          </p>
-        </div>
-      </section>
-
-      <section className="catalogs-entry card card--flat" id="catalogs" aria-labelledby="catalogs-title">
-        <div className="catalogs-entry__head">
-          <h2 id="catalogs-title">Каталоги</h2>
-          <p className="muted">
-            Введите номер кузова или VIN — откроем каталог запчастей со схемами узлов и списком деталей для вашего
-            автомобиля.
-          </p>
-        </div>
-        <form className="catalogs-entry__form" onSubmit={onCatalogSubmit}>
-          <input
-            className="input"
-            value={catalogInput}
-            onChange={(e) => setCatalogInput(e.target.value.slice(0, 40).toUpperCase())}
-            placeholder="Номер кузова или VIN: SF5-055089, NZE141-6012345"
-            maxLength={40}
-            autoComplete="off"
-            spellCheck={false}
-            aria-label="Номер кузова или VIN для каталога"
-          />
-          <button type="submit" className="btn btn--primary">
-            Показать каталог
-          </button>
-        </form>
-        <div className="catalogs-entry__examples">
-          <span className="muted">Например:</span>
-          {['SF5-055089', 'NZE141-6012345'].map((ex) => (
-            <button key={ex} type="button" className="search-example" onClick={() => openCatalogExample(ex)}>
-              {ex}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {!hasQuery && (
-        <>
-          <Filters values={values} brands={refs.data?.brands ?? []} onChange={(patch) => updateParams(patch)} />
-
-          <section className="section in-stock-section" aria-labelledby="in-stock-title">
-            <div className="section__head">
-              <h2 id="in-stock-title">Товары в наличии</h2>
-              {inStockData && (
-                <span className="muted">
-                  {inStockData.total} {plural(inStockData.total, 'товар', 'товара', 'товаров')}
-                </span>
-              )}
-            </div>
-
-            {inStockProducts.error && (
-              <div className="alert alert--error" role="alert">
-                {inStockProducts.error}{' '}
-                <button type="button" className="btn btn--ghost btn--sm" onClick={inStockProducts.reload}>
-                  Повторить
-                </button>
-              </div>
-            )}
-
-            {inStockProducts.loading && !inStockData && <div className="loading">Загрузка товаров в наличии…</div>}
-
-            {inStockData && inStockData.items.length === 0 && (
-              <div className="empty-state">По выбранным фильтрам товаров в наличии нет.</div>
-            )}
-
-            {inStockData && inStockData.items.length > 0 && (
-              <>
-                <div className={`grid${inStockProducts.loading ? ' grid--loading' : ''}`}>
-                  {inStockData.items.map((p) => (
-                    <ProductCard key={p.id} product={p} />
-                  ))}
-                </div>
-                {inStockData.items.length < inStockData.total && inStockLimit < 48 && (
-                  <div className="load-more">
-                    <button
-                      type="button"
-                      className="btn btn--ghost"
-                      onClick={() => setInStockLimit((v) => (v < 24 ? 24 : 48))}
-                    >
-                      Показать ещё
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-        </>
-      )}
-
-      {hasQuery && (
-        <section className="search-on-home" aria-label="Результаты поиска">
-          <div className="rsearch-back">
-            <Link to="/">← Вернуться в каталог</Link>
-          </div>
-          <UnifiedSearchResults
-            key={`${q}|${part}|${modId ?? ''}|${chassisId ?? ''}|${catalogMode ? 'catalog' : ''}`}
-            q={q}
-            part={part}
-            modId={modId}
-            chassisId={chassisId}
-            categories={categoryTree}
-            catalogMode={catalogMode}
-            onChooseMod={onChooseMod}
-            onChooseChassis={onChooseChassis}
-          />
-        </section>
-      )}
-
-      {!hasQuery && (
-      <section className="section" aria-labelledby="catalog-title">
-        <div className={`catalog-layout${hasCategoryTree ? '' : ' catalog-layout--full'}`}>
+      {hasQuery ? (
+        <UnifiedSearchResults
+          key={`${q}|${part}|${modId ?? ''}|${chassisId ?? ''}|${catalogMode ? 'catalog' : ''}`}
+          q={q}
+          part={part}
+          modId={modId}
+          chassisId={chassisId}
+          categories={categoryTree}
+          catalogMode={catalogMode}
+          onChooseMod={onChooseMod}
+          onChooseChassis={onChooseChassis}
+        />
+      ) : (
+        <div className={`home-shell${hasCategoryTree ? '' : ' home-shell--full'}`}>
           {hasCategoryTree && (
-            <aside className="catalog-aside card card--flat" aria-label="Категории каталога">
+            <aside className="home-cats card card--flat" aria-label="Категории товаров">
               <CategoryTree
                 categories={categoryTree}
                 activeId={values.categoryId}
                 onSelect={(categoryId) => updateParams({ categoryId })}
-                title="Категории каталога"
+                title="Категории товаров"
               />
             </aside>
           )}
 
-          <div className="catalog-main">
-            <div className="section__head">
-              <h2 id="catalog-title">Каталог запчастей</h2>
-              {data && (
-                <span className="muted">
-                  {data.total} {plural(data.total, 'товар', 'товара', 'товаров')}
-                </span>
-              )}
-            </div>
-
-            {products.error && (
-              <div className="alert alert--error" role="alert">
-                {products.error}{' '}
-                <button type="button" className="btn btn--ghost btn--sm" onClick={products.reload}>
-                  Повторить
-                </button>
+          <div className="home-center">
+            <section className="hero hero--solo">
+              <div className="hero__text">
+                <h1>Запчасти для вашего автомобиля — точно и быстро</h1>
+                <p>
+                  Найдите деталь по номеру (артикул, OEM или кросс-номер) или наименованию в поиске каталога ниже, а по
+                  номеру кузова или VIN — в поле «Каталоги». Поиск, каталог и схемы — на одной странице.
+                </p>
               </div>
-            )}
+            </section>
 
-            {products.loading && !data && <div className="loading">Загрузка каталога…</div>}
+            <section className="catalogs-entry card card--flat" id="catalogs" aria-labelledby="catalogs-title">
+              <div className="catalogs-entry__head">
+                <h2 id="catalogs-title">Каталоги</h2>
+                <p className="muted">
+                  Введите номер кузова или VIN — откроем каталог запчастей со схемами узлов и списком деталей для вашего
+                  автомобиля.
+                </p>
+              </div>
+              <form className="catalogs-entry__form" onSubmit={onCatalogSubmit}>
+                <input
+                  className="input"
+                  value={catalogInput}
+                  onChange={(e) => setCatalogInput(e.target.value.slice(0, 40).toUpperCase())}
+                  placeholder="Номер кузова или VIN: SF5-055089, NZE141-6012345"
+                  maxLength={40}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="Номер кузова или VIN для каталога"
+                />
+                <button type="submit" className="btn btn--primary">
+                  Показать каталог
+                </button>
+              </form>
+              <div className="catalogs-entry__examples">
+                <span className="muted">Например:</span>
+                {['SF5-055089', 'NZE141-6012345'].map((ex) => (
+                  <button key={ex} type="button" className="search-example" onClick={() => openCatalogExample(ex)}>
+                    {ex}
+                  </button>
+                ))}
+              </div>
+            </section>
 
-            {data && data.items.length === 0 && (
-              <div className="empty-state">
-                Ничего не найдено. Измените поисковый запрос или сбросьте фильтры.
-                {values.q && (
-                  <div className="muted" style={{ marginTop: 8 }}>
-                    По запросу «{values.q}» товаров нет.
-                  </div>
+            <Filters values={values} brands={refs.data?.brands ?? []} onChange={(patch) => updateParams(patch)} />
+
+            <section className="section in-stock-section" aria-labelledby="in-stock-title">
+              <div className="section__head">
+                <h2 id="in-stock-title">Товары в наличии</h2>
+                {inStockData && (
+                  <span className="muted">
+                    {inStockData.total} {plural(inStockData.total, 'товар', 'товара', 'товаров')}
+                  </span>
                 )}
               </div>
-            )}
 
-            {data && data.items.length > 0 && (
-              <>
-                <div className={`grid${products.loading ? ' grid--loading' : ''}`}>
-                  {data.items.map((p) => (
-                    <ProductCard key={p.id} product={p} />
-                  ))}
+              {inStockProducts.error && (
+                <div className="alert alert--error" role="alert">
+                  {inStockProducts.error}{' '}
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={inStockProducts.reload}>
+                    Повторить
+                  </button>
                 </div>
-                <Pagination page={data.page} pages={data.pages} onChange={(p) => updateParams({ page: p })} />
-              </>
-            )}
+              )}
+
+              {inStockProducts.loading && !inStockData && <div className="loading">Загрузка товаров в наличии…</div>}
+
+              {inStockData && inStockData.items.length === 0 && (
+                <div className="empty-state">По выбранным фильтрам товаров в наличии нет.</div>
+              )}
+
+              {inStockData && inStockData.items.length > 0 && (
+                <>
+                  <div className={`grid${inStockProducts.loading ? ' grid--loading' : ''}`}>
+                    {inStockData.items.map((p) => (
+                      <ProductCard key={p.id} product={p} />
+                    ))}
+                  </div>
+                  {inStockData.items.length < inStockData.total && inStockLimit < 48 && (
+                    <div className="load-more">
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        onClick={() => setInStockLimit((v) => (v < 24 ? 24 : 48))}
+                      >
+                        Показать ещё
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+
+            <section className="section" aria-labelledby="catalog-title">
+              <div className="catalog-main">
+                <div className="section__head">
+                  <h2 id="catalog-title">Каталог запчастей</h2>
+                  {data && (
+                    <span className="muted">
+                      {data.total} {plural(data.total, 'товар', 'товара', 'товаров')}
+                    </span>
+                  )}
+                </div>
+
+                {products.error && (
+                  <div className="alert alert--error" role="alert">
+                    {products.error}{' '}
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={products.reload}>
+                      Повторить
+                    </button>
+                  </div>
+                )}
+
+                {products.loading && !data && <div className="loading">Загрузка каталога…</div>}
+
+                {data && data.items.length === 0 && (
+                  <div className="empty-state">
+                    Ничего не найдено. Измените поисковый запрос или сбросьте фильтры.
+                    {values.q && (
+                      <div className="muted" style={{ marginTop: 8 }}>
+                        По запросу «{values.q}» товаров нет.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {data && data.items.length > 0 && (
+                  <>
+                    <div className={`grid${products.loading ? ' grid--loading' : ''}`}>
+                      {data.items.map((p) => (
+                        <ProductCard key={p.id} product={p} />
+                      ))}
+                    </div>
+                    <Pagination page={data.page} pages={data.pages} onChange={(p) => updateParams({ page: p })} />
+                  </>
+                )}
+              </div>
+            </section>
           </div>
         </div>
-      </section>
       )}
     </div>
   );
