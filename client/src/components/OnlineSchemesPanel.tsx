@@ -1,4 +1,7 @@
-import type { CatalogLink, SearchScheme, UnifiedSearchVehicle } from '../types';
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import type { CatalogLink, SearchScheme, UnifiedSearchResult, UnifiedSearchVehicle } from '../types';
 
 interface Props {
   vehicle?: UnifiedSearchVehicle | null;
@@ -52,16 +55,55 @@ const GENERIC_CATALOGS: CatalogLink[] = [
 ];
 
 /**
- * Правая колонка главной страницы: схемы узлов из онлайн-каталогов и карточки схем узлов каталога.
- * Показывается и на главной без запроса, и рядом с результатами подбора.
+ * Правая колонка главной страницы: ввод номера кузова/VIN, ссылки на онлайн-каталоги
+ * для выбранной модели и карточки схем узлов каталога.
  */
 export function OnlineSchemesPanel({ vehicle, schemes = [], activeCategoryId = null, onSelectCategory }: Props) {
-  const catalogs = vehicle?.catalogs?.length ? vehicle.catalogs : GENERIC_CATALOGS;
-  const showSchemes = schemes.length > 0 && !!onSelectCategory;
+  const navigate = useNavigate();
+  const [bodyNumber, setBodyNumber] = useState('');
+  const [resolved, setResolved] = useState<UnifiedSearchResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const activeVehicle = vehicle ?? resolved?.vehicle ?? null;
+  const activeSchemes = schemes.length ? schemes : (resolved?.schemes ?? []);
+  const catalogs = activeVehicle?.catalogs?.length ? activeVehicle.catalogs : GENERIC_CATALOGS;
+  const showSchemes = activeSchemes.length > 0 && (!!onSelectCategory || !!resolved);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const value = bodyNumber.trim();
+    if (!value) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.unifiedSearch({ q: value, catalog: true, page: 1, limit: 1 });
+      setResolved(res);
+    } catch (err) {
+      setResolved(null);
+      setError(err instanceof Error ? err.message : 'Не удалось найти автомобиль по номеру кузова');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const onSchemeClick = (categoryId: number) => {
+    if (onSelectCategory) {
+      onSelectCategory(activeCategoryId === categoryId ? null : categoryId);
+      return;
+    }
+    const value = bodyNumber.trim();
+    if (!value) return;
+    const sp = new URLSearchParams();
+    sp.set('q', value);
+    sp.set('catalog', '1');
+    sp.set('category', String(categoryId));
+    navigate(`/?${sp.toString()}`);
+  };
 
   const groups = new Map<string, SearchScheme[]>();
   if (showSchemes) {
-    for (const s of schemes) {
+    for (const s of activeSchemes) {
       const g = s.groupName || 'Каталог';
       const list = groups.get(g);
       if (list) list.push(s);
@@ -74,10 +116,44 @@ export function OnlineSchemesPanel({ vehicle, schemes = [], activeCategoryId = n
       <div className="online-schemes__block">
         <h3>Схемы узлов из онлайн-каталога</h3>
         <p className="muted">
-          {vehicle
-            ? 'Оригинальные схемы узлов и номера деталей откроются в онлайн-каталоге:'
-            : 'Введите номер кузова или VIN в поле «Каталоги» — появятся схемы узлов и детали для вашего автомобиля. Онлайн-каталоги:'}
+          {activeVehicle
+            ? 'Каталоги для выбранной модели — откроются в онлайн-каталоге:'
+            : 'Введите номер кузова или VIN — откроем каталоги для выбранной модели:'}
         </p>
+
+        {!vehicle && (
+          <form className="online-schemes__form" onSubmit={submit}>
+            <label className="field">
+              <span className="field__label">Номер кузова или VIN</span>
+              <input
+                className="input"
+                value={bodyNumber}
+                onChange={(e) => setBodyNumber(e.target.value.slice(0, 40).toUpperCase())}
+                placeholder="SF5-055089, NZE141-6012345"
+                maxLength={40}
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="Номер кузова или VIN для каталога"
+              />
+            </label>
+            <button type="submit" className="btn btn--primary btn--sm btn--block" disabled={loading || !bodyNumber.trim()}>
+              {loading ? 'Ищем автомобиль…' : 'Найти каталог'}
+            </button>
+          </form>
+        )}
+
+        {error && (
+          <div className="alert alert--error online-schemes__error" role="alert">
+            {error}
+          </div>
+        )}
+
+        {activeVehicle && (
+          <div className="online-schemes__vehicle">
+            Автомобиль: <strong>{activeVehicle.title || activeVehicle.input}</strong>
+          </div>
+        )}
+
         <div className="online-schemes__catalogs">
           {catalogs.map((c) => (
             <a
@@ -101,11 +177,11 @@ export function OnlineSchemesPanel({ vehicle, schemes = [], activeCategoryId = n
             <div>
               <h3>Каталог запчастей — схемы узлов</h3>
               <div className="muted">
-                Выберите схему, чтобы показать запчасти узла. Схем в каталоге: {schemes.length}
+                Выберите схему, чтобы открыть запчасти узла. Схем в каталоге: {activeSchemes.length}
               </div>
             </div>
-            {activeCategoryId !== null && (
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => onSelectCategory!(null)}>
+            {onSelectCategory && activeCategoryId !== null && (
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => onSelectCategory(null)}>
                 Все схемы
               </button>
             )}
@@ -124,7 +200,7 @@ export function OnlineSchemesPanel({ vehicle, schemes = [], activeCategoryId = n
                         className={`scheme-card${active ? ' scheme-card--active' : ''}`}
                         aria-pressed={active}
                         title={s.name}
-                        onClick={() => onSelectCategory!(active ? null : s.categoryId)}
+                        onClick={() => onSchemeClick(s.categoryId)}
                       >
                         <span className="scheme-card__img">
                           {s.imageUrl ? (

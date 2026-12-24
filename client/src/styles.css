@@ -3269,3 +3269,26 @@ textarea.input {
     max-height: none;
   }
 }
+
+.online-schemes__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.online-schemes__form .field {
+  margin: 0;
+}
+.online-schemes__form .input {
+  height: 38px;
+}
+.online-schemes__vehicle {
+  margin: 0 0 8px;
+  font-size: 0.86rem;
+  line-height: 1.35;
+}
+.online-schemes__error {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  font-size: 0.82rem;
+}
