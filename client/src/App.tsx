@@ -26,6 +26,7 @@ function SearchRedirect() {
     const v = params.get(key);
     if (v) next.set(key, v);
   }
+  if (params.get('catalog') === '1') next.set('catalog', '1');
   const qs = next.toString();
   return <Navigate to={`/${qs ? `?${qs}` : ''}`} replace />;
 }

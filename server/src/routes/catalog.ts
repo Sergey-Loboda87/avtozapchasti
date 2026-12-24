@@ -39,6 +39,7 @@ export function createCatalogRouter(db: Db): Router {
     async (req, res) => {
       const q = typeof req.query.q === 'string' ? req.query.q : '';
       const part = typeof req.query.part === 'string' ? req.query.part : '';
+      const catalog = req.query.catalog === '1' || req.query.catalog === 'true';
       const brandsRaw = typeof req.query.brands === 'string' ? req.query.brands : '';
       const brands = brandsRaw
         .split(',')
@@ -52,6 +53,7 @@ export function createCatalogRouter(db: Db): Router {
           part,
           brands,
           categoryId: optionalPositiveId(req.query.category, 'id категории'),
+          catalog,
           page: Number.isFinite(page) ? page : undefined,
           limit: Number.isFinite(limit) ? limit : undefined,
           modId: optionalPositiveId(req.query.mod, 'id модификации'),

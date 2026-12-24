@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { CategoryTree } from '../components/CategoryTree';
@@ -37,7 +37,32 @@ export function HomePage() {
   };
   const modId = parsePositiveId(searchParams.get('mod'));
   const chassisId = parsePositiveId(searchParams.get('chassis'));
+  const catalogMode = searchParams.get('catalog') === '1';
   const hasQuery = !!(q || part);
+
+  // Поле «Каталоги»: ввод номера кузова/VIN открывает каталог со схемами узлов
+  const [catalogInput, setCatalogInput] = useState(catalogMode ? q : '');
+  useEffect(() => {
+    if (catalogMode) setCatalogInput(q);
+  }, [catalogMode, q]);
+
+  const onCatalogSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const value = catalogInput.trim();
+    if (!value) return;
+    const next = new URLSearchParams();
+    next.set('q', value);
+    next.set('catalog', '1');
+    setSearchParams(next);
+  };
+
+  const openCatalogExample = (value: string) => {
+    setCatalogInput(value);
+    const next = new URLSearchParams();
+    next.set('q', value);
+    next.set('catalog', '1');
+    setSearchParams(next);
+  };
 
   const onChooseMod = (id: number) => {
     const next = new URLSearchParams(searchParams);
@@ -123,18 +148,52 @@ export function HomePage() {
         </div>
       </section>
 
+      <section className="catalogs-entry card card--flat" id="catalogs" aria-labelledby="catalogs-title">
+        <div className="catalogs-entry__head">
+          <h2 id="catalogs-title">Каталоги</h2>
+          <p className="muted">
+            Введите номер кузова или VIN — откроем каталог запчастей со схемами узлов и списком деталей для вашего
+            автомобиля.
+          </p>
+        </div>
+        <form className="catalogs-entry__form" onSubmit={onCatalogSubmit}>
+          <input
+            className="input"
+            value={catalogInput}
+            onChange={(e) => setCatalogInput(e.target.value.slice(0, 40).toUpperCase())}
+            placeholder="Номер кузова или VIN: SF5-055089, NZE141-6012345"
+            maxLength={40}
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="Номер кузова или VIN для каталога"
+          />
+          <button type="submit" className="btn btn--primary">
+            Показать каталог
+          </button>
+        </form>
+        <div className="catalogs-entry__examples">
+          <span className="muted">Например:</span>
+          {['SF5-055089', 'NZE141-6012345'].map((ex) => (
+            <button key={ex} type="button" className="search-example" onClick={() => openCatalogExample(ex)}>
+              {ex}
+            </button>
+          ))}
+        </div>
+      </section>
+
       {hasQuery && (
         <section className="search-on-home" aria-label="Результаты поиска">
           <div className="rsearch-back">
             <Link to="/">← Вернуться в каталог</Link>
           </div>
           <UnifiedSearchResults
-            key={`${q}|${part}|${modId ?? ''}|${chassisId ?? ''}`}
+            key={`${q}|${part}|${modId ?? ''}|${chassisId ?? ''}|${catalogMode ? 'catalog' : ''}`}
             q={q}
             part={part}
             modId={modId}
             chassisId={chassisId}
             categories={categoryTree}
+            catalogMode={catalogMode}
             onChooseMod={onChooseMod}
             onChooseChassis={onChooseChassis}
           />

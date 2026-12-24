@@ -111,6 +111,24 @@ describe('единый поиск: номер кузова и VIN', () => {
     expect(r.categoryCounts).toEqual(all.categoryCounts);
   });
 
+  it('отдаёт схемы узлов каталога для найденного автомобиля', async () => {
+    const r = await unifiedSearch(db, { q: 'NZE141-6012345', limit: 60 });
+    expect(r.schemes.length).toBeGreaterThan(0);
+    expect(r.schemes.reduce((s, x) => s + x.count, 0)).toBe(r.totalAll);
+    const podushki = r.schemes.find((s) => s.name === 'Подушки');
+    expect(podushki?.count).toBe(3);
+    expect(podushki?.categoryId).toBeTypeOf('number');
+  });
+
+  it('режим каталога (catalog=1) трактует номер кузова с буквенным кодом как автомобиль', async () => {
+    const asPart = await unifiedSearch(db, { q: 'XYZ-12345' });
+    expect(asPart.kind).toBe('part');
+    const asVehicle = await unifiedSearch(db, { q: 'XYZ-12345', catalog: true });
+    expect(asVehicle.kind).toBe('vehicle');
+    expect(asVehicle.vehicle?.kind).toBe('frame');
+    expect(asVehicle.vehicle?.catalogs.length).toBeGreaterThan(0);
+  });
+
   it('если наименование не совпало — поясняет это и не показывает лишние товары', async () => {
     const r = await unifiedSearch(db, { q: 'NZE141-6012345', part: 'радиатор', limit: 60 });
     expect(r.kind).toBe('vehicle');
@@ -259,5 +277,13 @@ describe('GET /api/search', () => {
     expect(res.body.total).toBe(3);
     expect(res.body.items.every((i: any) => i.categoryId === podushki.id)).toBe(true);
     expect(res.body.categoryCounts[String(podushki.id)]).toBe(3);
+    expect(Array.isArray(res.body.schemes)).toBe(true);
+  });
+
+  it('принимает параметр catalog=1 для поля «Каталоги»', async () => {
+    const res = await request(app).get('/api/search').query({ q: 'XYZ-12345', catalog: '1' });
+    expect(res.status).toBe(200);
+    expect(res.body.kind).toBe('vehicle');
+    expect(res.body.vehicle.kind).toBe('frame');
   });
 });

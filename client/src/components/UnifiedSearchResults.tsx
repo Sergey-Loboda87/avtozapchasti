@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { CategoryTree } from './CategoryTree';
-import type { CategoryNode, UnifiedSearchItem, UnifiedSearchResult, UnifiedSearchVehicle } from '../types';
+import type { CategoryNode, SearchScheme, UnifiedSearchItem, UnifiedSearchResult, UnifiedSearchVehicle } from '../types';
 import { formatPrice } from '../utils';
 
 const PAGE_SIZE = 24;
@@ -201,17 +201,86 @@ function VehicleBanner({
   );
 }
 
+/** Схемы узлов каталога для найденного автомобиля: карточки видов запчастей с количеством деталей. */
+function SchemesCatalog({
+  schemes,
+  activeCategoryId,
+  onSelect,
+}: {
+  schemes: SearchScheme[];
+  activeCategoryId: number | null;
+  onSelect: (categoryId: number | null) => void;
+}) {
+  const groups = new Map<string, SearchScheme[]>();
+  for (const s of schemes) {
+    const g = s.groupName || 'Каталог';
+    const list = groups.get(g);
+    if (list) list.push(s);
+    else groups.set(g, [s]);
+  }
+  return (
+    <section className="schemes card card--flat" aria-label="Схемы узлов каталога">
+      <div className="schemes__head">
+        <div>
+          <h3>Каталог запчастей — схемы узлов</h3>
+          <div className="muted">
+            Выберите схему, чтобы показать запчасти узла. Схем в каталоге: {schemes.length}
+          </div>
+        </div>
+        {activeCategoryId !== null && (
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => onSelect(null)}>
+            Все схемы
+          </button>
+        )}
+      </div>
+      <div className="schemes__groups">
+        {[...groups.entries()].map(([groupName, list]) => (
+          <div key={groupName} className="schemes__group">
+            <div className="schemes__group-title">{groupName}</div>
+            <div className="schemes__grid">
+              {list.map((s) => {
+                const active = activeCategoryId === s.categoryId;
+                return (
+                  <button
+                    key={s.categoryId}
+                    type="button"
+                    className={`scheme-card${active ? ' scheme-card--active' : ''}`}
+                    aria-pressed={active}
+                    title={s.name}
+                    onClick={() => onSelect(active ? null : s.categoryId)}
+                  >
+                    <span className="scheme-card__img">
+                      {s.imageUrl ? (
+                        <img src={s.imageUrl} alt="" loading="lazy" />
+                      ) : (
+                        <span className="scheme-card__ph">Схема</span>
+                      )}
+                    </span>
+                    <span className="scheme-card__name">{s.name}</span>
+                    <span className="scheme-card__count">{s.count} шт.</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 interface UnifiedSearchResultsProps {
   q: string;
   part: string;
   modId: number | null;
   chassisId: number | null;
   categories: CategoryNode[];
+  catalogMode: boolean;
   onChooseMod: (id: number) => void;
   onChooseChassis: (id: number) => void;
 }
 
-export function UnifiedSearchResults({ q, part, modId, chassisId, categories, onChooseMod, onChooseChassis }: UnifiedSearchResultsProps) {
+export function UnifiedSearchResults({ q, part, modId, chassisId, categories, catalogMode, onChooseMod, onChooseChassis }: UnifiedSearchResultsProps) {
   const [result, setResult] = useState<UnifiedSearchResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -233,6 +302,7 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, on
         part,
         brands: selectedBrands,
         categoryId,
+        catalog: catalogMode,
         page: 1,
         limit: PAGE_SIZE,
         modId,
@@ -254,7 +324,7 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, on
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, part, brandKey, categoryId, modId, chassisId]);
+  }, [q, part, brandKey, categoryId, catalogMode, modId, chassisId]);
 
   const loadMore = async () => {
     if (!result || loadingMore || result.page >= result.pages) return;
@@ -265,6 +335,7 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, on
         part,
         brands: selectedBrands,
         categoryId,
+        catalog: catalogMode,
         page: result.page + 1,
         limit: PAGE_SIZE,
         modId,
@@ -407,6 +478,10 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, on
           <div className={`rsearch-main${loading ? ' rsearch-main--loading' : ''}`} aria-busy={loading}>
             {result.vehicle && (
               <VehicleBanner vehicle={result.vehicle} onChooseChassis={onChooseChassis} onChooseMod={onChooseMod} />
+            )}
+
+            {result.kind === 'vehicle' && result.schemes.length > 0 && (
+              <SchemesCatalog schemes={result.schemes} activeCategoryId={categoryId} onSelect={setCategoryId} />
             )}
 
             {result.suggestions.length > 0 && (

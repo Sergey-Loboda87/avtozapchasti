@@ -20,6 +20,7 @@ import type { CatalogLink } from './catalogLinks.js';
 import { PRODUCT_SELECT, mapProduct, suggestPartNames } from './catalog.js';
 import { normalizeOemNumber } from './oemRefs.js';
 import { partTokenGroups, productHaystack, searchProductsByPart, selectByVin, type VinSelectionResult } from './selection.js';
+import { CATALOG_ROOT_NAME } from './categoryTaxonomy.js';
 import { validateVin } from './vin.js';
 
 export interface SearchSuggestion {
@@ -40,6 +41,15 @@ export interface SearchAnalog {
   stock: number;
   /** Номер, общий с основным товаром */
   matchedNumber: string | null;
+}
+
+/** Схема узла каталога (раздел/вид запчасти с найденными товарами) */
+export interface SearchScheme {
+  categoryId: number;
+  name: string;
+  groupName: string;
+  count: number;
+  imageUrl: string | null;
 }
 
 export interface UnifiedSearchItem {
@@ -112,6 +122,8 @@ export interface UnifiedSearchResult {
   brands: { id: number; name: string; count: number }[];
   /** Количество найденных товаров по категориям (прямые счётчики: categoryId → count) — для дерева категорий сбоку */
   categoryCounts: Record<string, number>;
+  /** Схемы узлов каталога (виды запчастей с найденными товарами) — для каталога по номеру кузова/VIN */
+  schemes: SearchScheme[];
   /** Частичные совпадения (номер входит в OEM/артикул) */
   partial: { total: number; items: UnifiedSearchItem[] };
   /** «Возможно, вы имели ввиду это» */
@@ -126,6 +138,8 @@ export interface UnifiedSearchInput {
   brands?: number[];
   /** Фильтр по категории каталога (включая вложенные виды запчастей) */
   categoryId?: number | null;
+  /** Режим поля «Каталоги»: номер кузова/VIN трактуется как автомобиль, даже если код не в справочнике */
+  catalog?: boolean;
   page?: number;
   limit?: number;
   modId?: number | null;
@@ -165,6 +179,50 @@ function directCategoryCounts(products: { categoryId: number }[]): Record<string
     map[key] = (map[key] ?? 0) + 1;
   }
   return map;
+}
+
+/** Схемы узлов каталога: категории с найденными товарами, сгруппированные по разделам. */
+async function buildSchemes(
+  db: Queryable,
+  products: { categoryId: number; imageUrl: string | null }[],
+): Promise<SearchScheme[]> {
+  if (!products.length) return [];
+  const cats = (
+    await db.query<{ id: number; name: string; parentName: string | null }>(
+      `SELECT c.id, c.name, p.name AS "parentName"
+       FROM categories c LEFT JOIN categories p ON p.id = c.parent_id`,
+    )
+  ).rows;
+  const byId = new Map(cats.map((c) => [c.id, c]));
+  const map = new Map<number, { count: number; imageUrl: string | null }>();
+  for (const p of products) {
+    const cur = map.get(p.categoryId);
+    if (cur) cur.count += 1;
+    else map.set(p.categoryId, { count: 1, imageUrl: p.imageUrl });
+    if (!map.get(p.categoryId)!.imageUrl && p.imageUrl) map.get(p.categoryId)!.imageUrl = p.imageUrl;
+  }
+  const schemes: SearchScheme[] = [];
+  for (const [categoryId, info] of map) {
+    const cat = byId.get(categoryId);
+    if (!cat) continue;
+    let groupName = '';
+    if (cat.parentName && cat.parentName !== CATALOG_ROOT_NAME) groupName = cat.parentName;
+    else if (cat.parentName === CATALOG_ROOT_NAME) groupName = cat.name;
+    schemes.push({
+      categoryId,
+      name: cat.name,
+      groupName,
+      count: info.count,
+      imageUrl: info.imageUrl,
+    });
+  }
+  schemes.sort(
+    (a, b) =>
+      a.groupName.localeCompare(b.groupName, 'ru') ||
+      b.count - a.count ||
+      a.name.localeCompare(b.name, 'ru'),
+  );
+  return schemes;
 }
 
 /** id выбранной категории и всех её подкатегорий. */
@@ -213,7 +271,7 @@ async function isKnownChassisCode(db: Queryable, code: string): Promise<boolean>
   return pca.rows.length > 0;
 }
 
-async function detectQuery(db: Queryable, raw: string): Promise<DetectedQuery> {
+async function detectQuery(db: Queryable, raw: string, forceVehicle = false): Promise<DetectedQuery> {
   if (/[А-ЯЁа-яё]/.test(raw)) return { kind: 'text' };
 
   const vehicleId = normalizeVehicleIdText(raw);
@@ -243,6 +301,11 @@ async function detectQuery(db: Queryable, raw: string): Promise<DetectedQuery> {
   }
 
   if (frameLike) return { kind: 'vehicle', mode: 'frame' };
+  // Поле «Каталоги»: номер кузова с буквенным кодом считаем автомобилем, даже если код не в справочнике
+  // (например, GDB-0340 или неизвестный код с серийным номером).
+  if (forceVehicle && frameTry.ok && /[A-Z]/.test(frameTry.value.code)) {
+    return { kind: 'vehicle', mode: 'frame' };
+  }
 
   const norm = normalizeOemNumber(raw);
   if (vinCheck.valid && vinCheck.normalized.length === 17 && !frameTry.ok) {
@@ -668,7 +731,7 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
   const partGroups = partFilter ? partTokenGroups(partFilter) : [];
   const partField = partFilter || null;
 
-  const detected = await detectQuery(db, query);
+  const detected = await detectQuery(db, query, !!input.catalog);
 
   // ------------------------------ Автомобиль --------------------------------
   if (detected.kind === 'vehicle') {
@@ -678,6 +741,7 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
     if (partNotes.length) vehicle.notes = [...vehicle.notes, ...partNotes];
     const baseProducts = selection.part ? selection.part.products : selection.products;
     const categoryCounts = directCategoryCounts(baseProducts);
+    const schemes = await buildSchemes(db, baseProducts);
     const categoryProducts = categoryIds ? baseProducts.filter(inCategory) : baseProducts;
     const brands = buildBrandFacets(categoryProducts);
 
@@ -708,6 +772,7 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
       items,
       brands,
       categoryCounts,
+      schemes,
       partial: { total: 0, items: [] },
       suggestions,
       vehicle,
@@ -776,6 +841,7 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
       items,
       brands,
       categoryCounts,
+      schemes: [],
       partial: { total: filteredPartial.length, items: partialItems },
       suggestions,
     };
@@ -821,6 +887,7 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
     items: pageItems,
     brands,
     categoryCounts,
+    schemes: [],
     partial: { total: 0, items: [] },
     suggestions,
   };

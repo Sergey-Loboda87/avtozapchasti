@@ -206,6 +206,15 @@ export interface UnifiedSearchVehicle {
   modCandidates: UnifiedSearchVehicleCandidate[];
 }
 
+/** Схема узла каталога (вид запчасти с найденными товарами) */
+export interface SearchScheme {
+  categoryId: number;
+  name: string;
+  groupName: string;
+  count: number;
+  imageUrl: string | null;
+}
+
 export interface UnifiedSearchResult {
   query: string;
   kind: 'vehicle' | 'part' | 'text';
@@ -223,6 +232,8 @@ export interface UnifiedSearchResult {
   brands: { id: number; name: string; count: number }[];
   /** Прямые счётчики найденных товаров по категориям (categoryId → количество) для дерева категорий */
   categoryCounts: Record<string, number>;
+  /** Схемы узлов каталога (виды запчастей с найденными товарами) */
+  schemes: SearchScheme[];
   partial: { total: number; items: UnifiedSearchItem[] };
   suggestions: SearchSuggestion[];
   vehicle?: UnifiedSearchVehicle;
