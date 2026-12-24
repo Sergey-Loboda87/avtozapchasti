@@ -13,6 +13,7 @@ import type {
   Product,
   ProductDetail,
   SimpleRef,
+  UnifiedSearchResult,
   VinSelectionResult,
 } from './types';
 
@@ -195,6 +196,26 @@ export const api = {
 
   /** Поиск товаров по OEM-номеру или кросс-номеру из оригинального каталога. */
   searchByOem: (q: string) => cachedGet<OemSearchResult>(`/api/selection/oem${buildQuery({ q: q.trim() })}`),
+
+  /** Единый поиск: номер детали (артикул/OEM/кросс), VIN, номер кузова или наименование. */
+  unifiedSearch: (p: {
+    q: string;
+    brands?: number[];
+    page?: number;
+    limit?: number;
+    modId?: number | null;
+    chassisId?: number | null;
+  }) =>
+    request<UnifiedSearchResult>(
+      `/api/search${buildQuery({
+        q: p.q,
+        brands: p.brands && p.brands.length ? p.brands.join(',') : undefined,
+        page: p.page && p.page > 1 ? p.page : undefined,
+        limit: p.limit,
+        mod: p.modId ?? undefined,
+        chassis: p.chassisId ?? undefined,
+      })}`,
+    ),
 
   /** Список видов запчастей из каталога для подсказок в поле «Наименование запчасти». */
   partSuggestions: (q: string) =>

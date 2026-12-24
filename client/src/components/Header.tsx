@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useOnline } from '../hooks';
 import { useCart } from '../store/cart';
+import { SearchForm } from './SearchForm';
 
 export function Header() {
   const { count } = useCart();
   const online = useOnline();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const initialSearch = location.pathname === '/search' ? (new URLSearchParams(location.search).get('q') ?? '') : '';
 
   return (
     <>
@@ -31,6 +34,8 @@ export function Header() {
               Авто<strong>Запчасти</strong>
             </span>
           </Link>
+
+          <SearchForm initial={initialSearch} />
 
           <button
             type="button"

@@ -18,10 +18,45 @@ import {
   suggestPartNames,
 } from '../services/catalog.js';
 import { searchProductsByPart, selectByVin } from '../services/selection.js';
+import { unifiedSearch } from '../services/unifiedSearch.js';
+
+function optionalPositiveId(v: unknown, what: string): number | null {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, `Некорректный ${what}`);
+  return n;
+}
 
 /** Публичные маршруты каталога, подбора и справочников. */
 export function createCatalogRouter(db: Db): Router {
   const router = Router();
+
+  // ------------------- Единый поиск (номер детали / кузов / VIN) -------------
+  // В стиле онлайн-каталога: одна строка — артикул/OEM, VIN, номер кузова или название.
+  router.get(
+    '/search',
+    rateLimit({ windowMs: 60 * 1000, max: 180, message: 'Слишком много запросов поиска. Подождите минуту.' }),
+    async (req, res) => {
+      const q = typeof req.query.q === 'string' ? req.query.q : '';
+      const brandsRaw = typeof req.query.brands === 'string' ? req.query.brands : '';
+      const brands = brandsRaw
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      const page = typeof req.query.page === 'string' ? Number(req.query.page) : undefined;
+      const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+      res.json(
+        await unifiedSearch(db, {
+          q,
+          brands,
+          page: Number.isFinite(page) ? page : undefined,
+          limit: Number.isFinite(limit) ? limit : undefined,
+          modId: optionalPositiveId(req.query.mod, 'id модификации'),
+          chassisId: optionalPositiveId(req.query.chassis, 'id кода кузова'),
+        }),
+      );
+    },
+  );
 
   // ------------------------------- Каталог ---------------------------------
   router.get('/products', async (req, res) => {

@@ -93,12 +93,15 @@ export function HomePage() {
         <div className="hero__text">
           <h1>Запчасти для вашего автомобиля — точно и быстро</h1>
           <p>
-            Подберите детали по VIN-коду или номеру кузова (frame) на отдельной странице подбора либо просмотрите каталог
-            магазина.
+            Найдите деталь по номеру (артикул, OEM или кросс-номер), VIN или номеру кузова в строке поиска сверху либо
+            подберите запчасти по автомобилю на отдельной странице.
           </p>
           <div className="hero__actions">
             <Link to="/selection" className="btn btn--secondary">
               Подбор по VIN или номеру кузова →
+            </Link>
+            <Link to="/search" className="btn btn--ghost hero__search-link">
+              Поиск по номеру детали →
             </Link>
           </div>
         </div>

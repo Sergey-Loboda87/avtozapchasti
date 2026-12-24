@@ -173,7 +173,11 @@ export async function selectByVin(
 ): Promise<VinSelectionResult> {
   const raw = String(vinInput ?? '').trim();
   const compact = raw.toUpperCase().replace(/[\s-]/g, '');
-  const looksLikeVin = compact.length === 17 && (!raw.includes('-') || validateVin(compact).valid);
+  // Номер кузова с эмиссионным префиксом (DBA-NZE141-6012345) после удаления дефисов
+  // тоже имеет 17 символов — не принимаем его за VIN.
+  const frameTry = raw.includes('-') ? parseFrameNumber(raw) : null;
+  const looksLikeVin =
+    compact.length === 17 && (!raw.includes('-') || validateVin(compact).valid) && !frameTry?.ok;
   const result = looksLikeVin
     ? await selectVin17(db, vinInput, manualModId)
     : await selectFrame(db, raw, manualChassisId, manualModId);

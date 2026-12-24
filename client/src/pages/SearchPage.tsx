@@ -1,0 +1,510 @@
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { api } from '../api';
+import { SearchForm } from '../components/SearchForm';
+import type { UnifiedSearchItem, UnifiedSearchResult, UnifiedSearchVehicle } from '../types';
+import { formatPrice } from '../utils';
+
+const PAGE_SIZE = 24;
+const BRAND_PREVIEW = 9;
+const EXAMPLES = ['20310FC000', 'SF5-055089', '12361-21100', 'колодки тормозные'];
+
+function Availability({ stock }: { stock: number }) {
+  if (stock > 0) return <span className="rsearch-avail rsearch-avail--in">В наличии · {stock} шт.</span>;
+  return <span className="rsearch-avail rsearch-avail--out">Нет в наличии</span>;
+}
+
+function SearchResultRow({ item }: { item: UnifiedSearchItem }) {
+  const [analogsOpen, setAnalogsOpen] = useState(false);
+
+  return (
+    <>
+      <div className="rsearch-row">
+        <div className="rsearch-cell rsearch-cell--brand" data-label="Бренд">
+          <span className="rsearch-brand">{item.brandName}</span>
+        </div>
+        <div className="rsearch-cell rsearch-cell--main">
+          <div className="rsearch-article-line">
+            <Link to={`/product/${item.id}`} className="rsearch-article">
+              {item.article}
+            </Link>
+            {item.matchSource === 'candidate' && <span className="badge badge--warn rsearch-badge">Возможное совпадение</span>}
+          </div>
+          <Link to={`/product/${item.id}`} className="rsearch-name">
+            {item.name}
+          </Link>
+          {item.matchedNumbers.length > 0 && item.matchType !== 'vehicle' && (
+            <div className="rsearch-match-note">Совпадение по номеру: {item.matchedNumbers.slice(0, 4).join(', ')}</div>
+          )}
+          {item.analogCount > 0 && (
+            <button
+              type="button"
+              className="rsearch-analogs-toggle"
+              aria-expanded={analogsOpen}
+              onClick={() => setAnalogsOpen((v) => !v)}
+            >
+              {analogsOpen ? 'Свернуть аналоги' : `Есть аналоги: ${item.analogCount}`}
+            </button>
+          )}
+        </div>
+        <div className="rsearch-cell rsearch-cell--price" data-label="Цена">
+          <span className="rsearch-price">{formatPrice(item.price)}</span>
+        </div>
+        <div className="rsearch-cell rsearch-cell--avail" data-label="Наличие">
+          <Availability stock={item.stock} />
+        </div>
+      </div>
+      {analogsOpen && item.analogs.length > 0 && (
+        <div className="rsearch-analog-list">
+          <div className="rsearch-analog-list__title">Аналоги товара {item.article}</div>
+          {item.analogs.map((a) => (
+            <div key={a.id} className="rsearch-analog">
+              <span className="rsearch-analog__brand">{a.brandName}</span>
+              <Link to={`/product/${a.id}`} className="rsearch-analog__article">
+                {a.article}
+              </Link>
+              <Link to={`/product/${a.id}`} className="rsearch-analog__name">
+                {a.name}
+              </Link>
+              <span className="rsearch-analog__price">{formatPrice(a.price)}</span>
+              <Availability stock={a.stock} />
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Таблица результатов в стиле Росско: группы по наличию, колонки Бренд / Артикул-Наименование / Цена / Наличие. */
+function ResultTable({ items }: { items: UnifiedSearchItem[] }) {
+  const inStock = items.filter((i) => i.stock > 0);
+  const outOfStock = items.filter((i) => i.stock <= 0);
+  const groups = [
+    { key: 'in', title: 'В наличии', items: inStock },
+    { key: 'out', title: 'Нет в наличии', items: outOfStock },
+  ].filter((g) => g.items.length > 0);
+
+  return (
+    <div className="rsearch-tables">
+      {groups.map((g) => (
+        <section key={g.key} className="rsearch-table-card card card--flat" aria-label={g.title}>
+          <div className="rsearch-group-title">
+            {g.title} <span className="rsearch-group-count">{g.items.length}</span>
+          </div>
+          <div className="rsearch-row rsearch-row--head" aria-hidden="true">
+            <div>Бренд</div>
+            <div>Артикул / Наименование</div>
+            <div>Цена</div>
+            <div>Наличие</div>
+          </div>
+          {g.items.map((item) => (
+            <SearchResultRow key={item.id} item={item} />
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function VehicleBanner({
+  vehicle,
+  onChooseChassis,
+  onChooseMod,
+}: {
+  vehicle: UnifiedSearchVehicle;
+  onChooseChassis: (id: number) => void;
+  onChooseMod: (id: number) => void;
+}) {
+  const isFrame = vehicle.kind === 'frame';
+  const idLabel = isFrame ? `Номер кузова ${vehicle.input}` : `VIN ${vehicle.input}`;
+  const notes =
+    vehicle.status === 'resolved'
+      ? vehicle.notes.filter((n) => !n.startsWith('Источник данных') && !n.startsWith('Код кузова '))
+      : vehicle.notes;
+
+  return (
+    <div className={`rsearch-vehicle card card--flat rsearch-vehicle--${vehicle.status}`}>
+      <div className="rsearch-vehicle__head">
+        <span className="rsearch-vehicle__label">{idLabel}</span>
+        {vehicle.status === 'resolved' && (
+          <strong className="rsearch-vehicle__title">
+            Автомобиль: {vehicle.title || [vehicle.makeName, vehicle.modelName].filter(Boolean).join(' ')}
+          </strong>
+        )}
+        {vehicle.status === 'ambiguous' && (
+          <strong className="rsearch-vehicle__title">
+            {isFrame
+              ? `Код кузова ${vehicle.code} найден у нескольких марок — выберите автомобиль:`
+              : 'VIN распознан неоднозначно — выберите модификацию автомобиля:'}
+          </strong>
+        )}
+        {vehicle.status === 'unrecognized' && (
+          <strong className="rsearch-vehicle__title">
+            {isFrame
+              ? `Код кузова ${vehicle.code} не найден в справочнике`
+              : 'Не удалось однозначно определить автомобиль по VIN'}
+          </strong>
+        )}
+      </div>
+
+      {vehicle.status === 'ambiguous' && (
+        <div className="candidates rsearch-vehicle__candidates">
+          {vehicle.chassisCandidates.map((c) => (
+            <button key={`c-${c.id}`} type="button" className="candidate" onClick={() => onChooseChassis(c.id)}>
+              {c.label}
+            </button>
+          ))}
+          {vehicle.modCandidates.map((m) => (
+            <button key={`m-${m.id}`} type="button" className="candidate" onClick={() => onChooseMod(m.id)}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {notes.length > 0 && (
+        <div className="rsearch-vehicle__notes muted">
+          {notes.slice(0, 4).map((n, i) => (
+            <div key={i}>{n}</div>
+          ))}
+        </div>
+      )}
+
+      <div className="rsearch-vehicle__actions">
+        <Link to={vehicle.selectionUrl} className="btn btn--ghost btn--sm">
+          Подробный подбор по автомобилю →
+        </Link>
+        {vehicle.catalogs.map((c) => (
+          <a key={c.id} className="btn btn--ghost btn--sm" href={c.url} target="_blank" rel="noopener noreferrer">
+            {c.name} ↗
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SearchStart() {
+  return (
+    <div>
+      <div className="page-head">
+        <h1>Поиск запчастей</h1>
+        <p className="muted">
+          Введите номер детали (артикул, OEM-номер или кросс-номер), VIN, номер кузова или наименование запчасти — покажем
+          подходящие товары, цены, наличие и аналоги.
+        </p>
+      </div>
+      <div className="card card--flat search-start">
+        <SearchForm variant="large" />
+        <div className="search-start__examples">
+          <span className="muted">Например:</span>
+          {EXAMPLES.map((ex) => (
+            <Link key={ex} to={`/search?q=${encodeURIComponent(ex)}`} className="search-example">
+              {ex}
+            </Link>
+          ))}
+        </div>
+        <ul className="search-start__hints muted">
+          <li>
+            <strong>Номер детали</strong> — артикул или OEM/кросс-номер: 20310FC000, 12361-21100, 334189.
+          </li>
+          <li>
+            <strong>Номер кузова</strong> — код и серия: SF5-055089, NZE141-6012345, DBA-NZE141-6012345.
+          </li>
+          <li>
+            <strong>VIN</strong> — 17 символов.
+          </li>
+          <li>
+            <strong>Наименование</strong> — например, «колодки тормозные» или «амортизаторы».
+          </li>
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+interface SearchViewProps {
+  q: string;
+  modId: number | null;
+  chassisId: number | null;
+  onChooseMod: (id: number) => void;
+  onChooseChassis: (id: number) => void;
+}
+
+function SearchView({ q, modId, chassisId, onChooseMod, onChooseChassis }: SearchViewProps) {
+  const [result, setResult] = useState<UnifiedSearchResult | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedBrands, setSelectedBrands] = useState<number[]>([]);
+  const [brandsExpanded, setBrandsExpanded] = useState(false);
+  const [showPartial, setShowPartial] = useState(true);
+
+  const brandKey = selectedBrands.join(',');
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    api
+      .unifiedSearch({ q, brands: selectedBrands, page: 1, limit: PAGE_SIZE, modId, chassisId })
+      .then((res) => {
+        if (!cancelled) setResult(res);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setResult(null);
+          setError(err instanceof Error ? err.message : 'Не удалось выполнить поиск');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, brandKey, modId, chassisId]);
+
+  const loadMore = async () => {
+    if (!result || loadingMore || result.page >= result.pages) return;
+    setLoadingMore(true);
+    try {
+      const next = await api.unifiedSearch({
+        q,
+        brands: selectedBrands,
+        page: result.page + 1,
+        limit: PAGE_SIZE,
+        modId,
+        chassisId,
+      });
+      setResult((prev) => {
+        if (!prev) return next;
+        const seen = new Set(prev.items.map((i) => i.id));
+        return { ...next, items: [...prev.items, ...next.items.filter((i) => !seen.has(i.id))] };
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить ещё результаты');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const toggleBrand = (id: number) => {
+    setSelectedBrands((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const brands = result?.brands ?? [];
+  const selectedSet = new Set(selectedBrands);
+  const previewBrands = brandsExpanded ? brands : brands.slice(0, BRAND_PREVIEW);
+  const visibleBrands = brandsExpanded
+    ? brands
+    : [
+        ...previewBrands,
+        ...brands.filter((b) => selectedSet.has(b.id) && !previewBrands.some((p) => p.id === b.id)),
+      ];
+  const hasSidebar = brands.length > 0 || (result?.partial.total ?? 0) > 0;
+  const partialVisible = !!result && result.partial.total > 0 && showPartial;
+  const nothingFound = !!result && !error && result.totalAll === 0 && result.partial.total === 0;
+
+  return (
+    <div>
+      <div className="rsearch-head">
+        <div>
+          <h1>Результаты поиска</h1>
+          <div className="rsearch-query">
+            {result?.kind === 'vehicle' ? 'Номер кузова / VIN' : result?.kind === 'part' ? 'Номер детали' : 'Запрос'}:{' '}
+            <strong>{q}</strong>
+          </div>
+        </div>
+        {result && !error && (
+          <div className="rsearch-count">
+            {result.total > 0 ? (
+              <>
+                Найдено товаров: <strong>{result.total}</strong>
+                {result.total !== result.totalAll && <span className="muted"> из {result.totalAll}</span>}
+              </>
+            ) : result.partial.total > 0 ? (
+              <>Частичных совпадений: <strong>{result.partial.total}</strong></>
+            ) : (
+              <>Ничего не найдено</>
+            )}
+          </div>
+        )}
+      </div>
+
+      {error && (
+        <div className="alert alert--error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {loading && !result && !error && <div className="loading">Ищем по базе каталога…</div>}
+
+      {result && (
+        <div className={`rsearch-layout${hasSidebar ? '' : ' rsearch-layout--full'}`}>
+          {hasSidebar && (
+            <aside className="rsearch-sidebar card card--flat" aria-label="Фильтры результатов поиска">
+              {brands.length > 0 && (
+                <div className="rsearch-filter">
+                  <div className="rsearch-filter__title">
+                    <span>Бренды</span>
+                    {selectedBrands.length > 0 && (
+                      <button type="button" className="rsearch-filter__reset" onClick={() => setSelectedBrands([])}>
+                        сбросить
+                      </button>
+                    )}
+                  </div>
+                  <div className="rsearch-brands">
+                    {visibleBrands.map((b) => (
+                      <label key={b.id} className="rsearch-brand-check">
+                        <input type="checkbox" checked={selectedSet.has(b.id)} onChange={() => toggleBrand(b.id)} />
+                        <span className="rsearch-brand-check__name">{b.name}</span>
+                        <span className="rsearch-brand-check__count">{b.count}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {brands.length > BRAND_PREVIEW && (
+                    <button
+                      type="button"
+                      className="rsearch-brands-toggle"
+                      onClick={() => setBrandsExpanded((v) => !v)}
+                    >
+                      {brandsExpanded ? 'Свернуть' : `Показать все (${brands.length})`}
+                    </button>
+                  )}
+                </div>
+              )}
+              {result.partial.total > 0 && (
+                <div className="rsearch-filter">
+                  <label className="checkbox rsearch-partial-check">
+                    <input type="checkbox" checked={showPartial} onChange={(e) => setShowPartial(e.target.checked)} />
+                    <span>
+                      Частичные совпадения <span className="muted">({result.partial.total})</span>
+                    </span>
+                  </label>
+                </div>
+              )}
+            </aside>
+          )}
+
+          <div className={`rsearch-main${loading ? ' rsearch-main--loading' : ''}`} aria-busy={loading}>
+            {result.vehicle && (
+              <VehicleBanner vehicle={result.vehicle} onChooseChassis={onChooseChassis} onChooseMod={onChooseMod} />
+            )}
+
+            {result.suggestions.length > 0 && (
+              <div className="rsearch-suggestions card card--flat">
+                <div className="rsearch-suggestions__title">Возможно, вы имели ввиду это</div>
+                <div className="rsearch-suggestions__list">
+                  {result.suggestions.map((s) => (
+                    <Link key={s.value} to={`/search?q=${encodeURIComponent(s.value)}`} className="search-example">
+                      {s.label}
+                      {s.count ? ` (${s.count})` : ''}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {result.total === 0 && result.totalAll > 0 && (
+              <div className="empty-state">
+                По выбранным брендам ничего не найдено.{' '}
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => setSelectedBrands([])}>
+                  Сбросить фильтр брендов
+                </button>
+              </div>
+            )}
+
+            {result.total > 0 && (
+              <>
+                <ResultTable items={result.items} />
+                {result.page < result.pages && (
+                  <div className="load-more">
+                    <button type="button" className="btn btn--ghost" onClick={loadMore} disabled={loadingMore}>
+                      {loadingMore
+                        ? 'Загружаем…'
+                        : `Показать ещё ${Math.min(PAGE_SIZE, result.total - result.items.length)}`}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+
+            {partialVisible && (
+              <div className="rsearch-partial">
+                <div className="rsearch-partial__head">
+                  <h2>Частичные совпадения</h2>
+                  <span className="muted">
+                    Найдено: {result.partial.total}
+                    {result.partial.total > result.partial.items.length
+                      ? ` · показаны первые ${result.partial.items.length}`
+                      : ''}
+                  </span>
+                </div>
+                <ResultTable items={result.partial.items} />
+              </div>
+            )}
+
+            {nothingFound && !loading && (
+              <div className="empty-state rsearch-empty">
+                <div className="rsearch-empty__title">По запросу «{q}» ничего не найдено</div>
+                <p>Убедитесь, что верно ввели номер запчасти, VIN-номер или номер кузова автомобиля.</p>
+                {result.suggestions.length === 0 && (
+                  <div className="search-start__examples">
+                    <span className="muted">Попробуйте, например:</span>
+                    {EXAMPLES.map((ex) => (
+                      <Link key={ex} to={`/search?q=${encodeURIComponent(ex)}`} className="search-example">
+                        {ex}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SearchPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const q = (searchParams.get('q') ?? '').trim();
+  const parseId = (raw: string | null): number | null => {
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  };
+  const modId = parseId(searchParams.get('mod'));
+  const chassisId = parseId(searchParams.get('chassis'));
+
+  const onChooseMod = (id: number) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('mod', String(id));
+    next.delete('chassis');
+    setSearchParams(next);
+  };
+
+  const onChooseChassis = (id: number) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('chassis', String(id));
+    next.delete('mod');
+    setSearchParams(next);
+  };
+
+  if (!q) return <SearchStart />;
+
+  return (
+    <SearchView
+      key={`${q}|${modId ?? ''}|${chassisId ?? ''}`}
+      q={q}
+      modId={modId}
+      chassisId={chassisId}
+      onChooseMod={onChooseMod}
+      onChooseChassis={onChooseChassis}
+    />
+  );
+}

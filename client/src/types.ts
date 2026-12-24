@@ -143,6 +143,85 @@ export interface OemSearchResult {
   items: SelectionProduct[];
 }
 
+/** Подсказка «Возможно, вы имели ввиду это» */
+export interface SearchSuggestion {
+  value: string;
+  label: string;
+  count?: number;
+}
+
+/** Аналог — другой товар каталога с тем же OEM/кросс-номером */
+export interface SearchAnalog {
+  id: number;
+  article: string;
+  name: string;
+  brandId: number;
+  brandName: string;
+  price: number;
+  stock: number;
+  matchedNumber: string | null;
+}
+
+/** Строка результата единого поиска (в стиле Росско) */
+export interface UnifiedSearchItem {
+  id: number;
+  article: string;
+  name: string;
+  brandId: number;
+  brandName: string;
+  categoryId: number;
+  categoryName: string;
+  price: number;
+  stock: number;
+  oemNumber: string | null;
+  imageUrl: string | null;
+  matchType: 'exact' | 'prefix' | 'partial' | 'vehicle' | 'text';
+  matchSource: string | null;
+  matchedNumbers: string[];
+  analogs: SearchAnalog[];
+  analogCount: number;
+}
+
+export interface UnifiedSearchVehicleCandidate {
+  id: number;
+  label: string;
+}
+
+export interface UnifiedSearchVehicle {
+  kind: 'vin' | 'frame';
+  input: string;
+  status: 'resolved' | 'ambiguous' | 'unrecognized';
+  makeName: string | null;
+  modelName: string | null;
+  generation: string | null;
+  yearFrom: number | null;
+  yearTo: number | null;
+  code: string | null;
+  serial: string | null;
+  title: string;
+  notes: string[];
+  catalogs: CatalogLink[];
+  selectionUrl: string;
+  chassisCandidates: UnifiedSearchVehicleCandidate[];
+  modCandidates: UnifiedSearchVehicleCandidate[];
+}
+
+export interface UnifiedSearchResult {
+  query: string;
+  kind: 'vehicle' | 'part' | 'text';
+  normalized: string;
+  page: number;
+  limit: number;
+  pages: number;
+  total: number;
+  totalAll: number;
+  items: UnifiedSearchItem[];
+  brands: { id: number; name: string; count: number }[];
+  partial: { total: number; items: UnifiedSearchItem[] };
+  suggestions: SearchSuggestion[];
+  vehicle?: UnifiedSearchVehicle;
+}
+
 /** Результат поиска только по наименованию запчасти (без номера кузова) */
 export interface PartOnlySearchResult {
   query: string;

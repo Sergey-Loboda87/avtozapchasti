@@ -7,6 +7,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { OfflinePage } from './pages/OfflinePage';
 import { OrdersWindow } from './pages/OrdersWindow';
 import { ProductPage } from './pages/ProductPage';
+import { SearchPage } from './pages/SearchPage';
 import { SelectionPage } from './pages/SelectionPage';
 import { AdminDirectories } from './pages/admin/AdminDirectories';
 import { AdminImport } from './pages/admin/AdminImport';
@@ -21,6 +22,7 @@ export default function App() {
       <Route element={<Layout />}>
         {/* Витрина магазина (каталог) и подбор по VIN/номеру кузова — отдельные страницы */}
         <Route path="/" element={<HomePage />} />
+        <Route path="/search" element={<SearchPage />} />
         <Route path="/selection" element={<SelectionPage />} />
         <Route path="/product/:id" element={<ProductPage />} />
         <Route path="/cart" element={<CartPage />} />
