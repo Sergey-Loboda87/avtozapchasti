@@ -3,11 +3,16 @@ import { config } from './config.js';
 import { createDb, migrate } from './db.js';
 import { logger } from './logger.js';
 import { seed } from './seed.js';
+import { ensureCatalogCategoryTree } from './services/categoryTaxonomy.js';
 
 async function main() {
   const db = await createDb();
   await migrate(db);
   await seed(db);
+  const taxonomy = await ensureCatalogCategoryTree(db);
+  if (taxonomy.created || taxonomy.moved) {
+    logger.info('categories: дерево каталога обновлено', taxonomy);
+  }
 
   const app = createApp(db);
   const server = app.listen(config.port, () => {

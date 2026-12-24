@@ -97,6 +97,20 @@ describe('единый поиск: номер кузова и VIN', () => {
     expect(articles).not.toContain('04465-33470 (TRW)');
   });
 
+  it('фильтрует товары для автомобиля по категории и отдаёт счётчики категорий для дерева', async () => {
+    const all = await unifiedSearch(db, { q: 'NZE141-6012345', limit: 60 });
+    const podushki = (await db.query<{ id: number }>("SELECT id FROM categories WHERE lower(name) = 'подушки'")).rows[0];
+    expect(all.categoryCounts[String(podushki.id)]).toBe(3);
+    expect(Object.values(all.categoryCounts).reduce((s, n) => s + n, 0)).toBe(all.totalAll);
+
+    const r = await unifiedSearch(db, { q: 'NZE141-6012345', categoryId: podushki.id, limit: 60 });
+    expect(r.total).toBe(3);
+    expect(r.totalAll).toBe(all.totalAll);
+    expect(r.items.every((i) => i.categoryId === podushki.id)).toBe(true);
+    // дерево категорий не зависит от выбранной категории
+    expect(r.categoryCounts).toEqual(all.categoryCounts);
+  });
+
   it('если наименование не совпало — поясняет это и не показывает лишние товары', async () => {
     const r = await unifiedSearch(db, { q: 'NZE141-6012345', part: 'радиатор', limit: 60 });
     expect(r.kind).toBe('vehicle');
@@ -236,5 +250,14 @@ describe('GET /api/search', () => {
     expect(onlyPart.status).toBe(200);
     expect(onlyPart.body.kind).toBe('text');
     expect(onlyPart.body.total).toBe(1);
+  });
+
+  it('принимает фильтр по категории (category) и возвращает categoryCounts', async () => {
+    const podushki = (await db.query<{ id: number }>("SELECT id FROM categories WHERE lower(name) = 'подушки'")).rows[0];
+    const res = await request(app).get('/api/search').query({ q: 'NZE141-6012345', category: podushki.id });
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(3);
+    expect(res.body.items.every((i: any) => i.categoryId === podushki.id)).toBe(true);
+    expect(res.body.categoryCounts[String(podushki.id)]).toBe(3);
   });
 });

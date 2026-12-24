@@ -221,6 +221,8 @@ export interface UnifiedSearchResult {
   totalAll: number;
   items: UnifiedSearchItem[];
   brands: { id: number; name: string; count: number }[];
+  /** Прямые счётчики найденных товаров по категориям (categoryId → количество) для дерева категорий */
+  categoryCounts: Record<string, number>;
   partial: { total: number; items: UnifiedSearchItem[] };
   suggestions: SearchSuggestion[];
   vehicle?: UnifiedSearchVehicle;

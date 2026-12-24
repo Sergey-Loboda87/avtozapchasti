@@ -17,6 +17,7 @@ import {
   isYearToken,
 } from './applicability.js';
 import { classifyPartType, UNCLASSIFIED_TYPE } from './partType.js';
+import { autoCategoryPath } from './categoryTaxonomy.js';
 import { typicalImageForType } from './partTypeImages.js';
 import { parseFrameNumber } from './bodyNumber.js';
 import { extractOemFromArticle } from './oemNumber.js';
@@ -147,6 +148,8 @@ export interface ParseFileResult {
   /** Какие из колонок применимости присутствуют в заголовке файла */
   applicabilityColumns: string[];
   presentColumns: Set<string>;
+  /** Была ли в файле колонка category (если нет — вид запчасти определяется классификатором) */
+  hasCategoryColumn: boolean;
 }
 
 interface Occurrence {
@@ -184,6 +187,7 @@ export function parseWorkbook(buffer: Buffer, opts: { currentYear?: number } = {
     invalidRows: 0,
     applicabilityColumns: [],
     presentColumns: new Set(),
+    hasCategoryColumn: true,
   };
 
   // Проверяем сигнатуру файла: .xlsx — это ZIP (PK), .xls — OLE2 (D0 CF 11 E0)
@@ -465,7 +469,7 @@ export function parseWorkbook(buffer: Buffer, opts: { currentYear?: number } = {
   const importedRows = new Set(rows.map((r) => r.row));
   const warnings = allWarnings.filter((w) => w.row !== null && importedRows.has(w.row)).sort((a, b) => (a.row ?? 0) - (b.row ?? 0));
   if (footerRows > 0) notes.push(`Пропущено итоговых строк (без артикула): ${footerRows}.`);
-  return { critical: [], rows, errors, warnings, notes, conflicts, totalRows, invalidRows, applicabilityColumns, presentColumns };
+  return { critical: [], rows, errors, warnings, notes, conflicts, totalRows, invalidRows, applicabilityColumns, presentColumns, hasCategoryColumn };
 }
 
 // ---------------------------------------------------------------------------
@@ -661,7 +665,13 @@ interface ApplyResult {
   updated: number;
 }
 
-async function applyRows(tx: Queryable, rows: ParsedRow[], applicabilityColumns: string[], presentColumns: Set<string>): Promise<ApplyResult> {
+async function applyRows(
+  tx: Queryable,
+  rows: ParsedRow[],
+  applicabilityColumns: string[],
+  presentColumns: Set<string>,
+  hasCategoryColumn: boolean,
+): Promise<ApplyResult> {
   const d = await loadDicts(tx);
 
   // Существующие артикулы — внутри транзакции
@@ -677,7 +687,11 @@ async function applyRows(tx: Queryable, rows: ParsedRow[], applicabilityColumns:
   const prepared: { row: ParsedRow; brandId: number; categoryId: number; modIds: number[]; imageUrl: string | null }[] = [];
   for (const row of rows) {
     const brandId = await ensureBrand(tx, d, row.brand);
-    const categoryId = await ensureCategoryPath(tx, d, row.categoryPath);
+    const categoryId = await ensureCategoryPath(
+      tx,
+      d,
+      hasCategoryColumn ? row.categoryPath : autoCategoryPath(row.categoryPath[0] ?? UNCLASSIFIED_TYPE),
+    );
     const modIds: number[] = [];
     if (applicabilityColumns.length) {
       for (const spec of effectiveMods(row)) modIds.push(await ensureMod(tx, d, spec));
@@ -921,7 +935,9 @@ export async function runImport(db: Db, buffer: Buffer, opts: RunImportOptions):
   }
 
   try {
-    const result = await db.tx((tx) => applyRows(tx, parsed.rows, parsed.applicabilityColumns, parsed.presentColumns));
+    const result = await db.tx((tx) =>
+      applyRows(tx, parsed.rows, parsed.applicabilityColumns, parsed.presentColumns, parsed.hasCategoryColumn),
+    );
     report.totals.created = result.created;
     report.totals.updated = result.updated;
     report.status = 'completed';

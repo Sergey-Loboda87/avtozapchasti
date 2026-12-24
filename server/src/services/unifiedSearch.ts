@@ -110,6 +110,8 @@ export interface UnifiedSearchResult {
   items: UnifiedSearchItem[];
   /** Фильтр по брендам (группам товаров) */
   brands: { id: number; name: string; count: number }[];
+  /** Количество найденных товаров по категориям (прямые счётчики: categoryId → count) — для дерева категорий сбоку */
+  categoryCounts: Record<string, number>;
   /** Частичные совпадения (номер входит в OEM/артикул) */
   partial: { total: number; items: UnifiedSearchItem[] };
   /** «Возможно, вы имели ввиду это» */
@@ -122,6 +124,8 @@ export interface UnifiedSearchInput {
   /** Наименование запчасти (необязательный фильтр; если q пуст — поиск по наименованию) */
   part?: string;
   brands?: number[];
+  /** Фильтр по категории каталога (включая вложенные виды запчастей) */
+  categoryId?: number | null;
   page?: number;
   limit?: number;
   modId?: number | null;
@@ -152,6 +156,28 @@ function matchesPartFilter(product: Product, groups: string[][]): boolean {
   if (!groups.length) return true;
   const hay = productHaystack(product);
   return groups.every((g) => g.some((alt) => hay.includes(alt)));
+}
+
+function directCategoryCounts(products: { categoryId: number }[]): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const p of products) {
+    const key = String(p.categoryId);
+    map[key] = (map[key] ?? 0) + 1;
+  }
+  return map;
+}
+
+/** id выбранной категории и всех её подкатегорий. */
+async function loadCategorySubtreeIds(db: Queryable, categoryId: number): Promise<Set<number>> {
+  const res = await db.query<{ id: number }>(
+    `WITH RECURSIVE sub AS (
+       SELECT id FROM categories WHERE id = $1
+       UNION ALL
+       SELECT c.id FROM categories c JOIN sub s ON c.parent_id = s.id
+     ) SELECT id FROM sub`,
+    [categoryId],
+  );
+  return new Set(res.rows.map((r) => r.id));
 }
 
 type DetectedQuery =
@@ -635,6 +661,10 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
   const page = Math.max(1, Math.floor(input.page ?? 1) || 1);
   const limit = Math.min(60, Math.max(1, Math.floor(input.limit ?? 24) || 24));
   const brandIds = new Set((input.brands ?? []).filter((n) => Number.isInteger(n) && n > 0));
+  const categoryId =
+    input.categoryId && Number.isInteger(input.categoryId) && input.categoryId > 0 ? input.categoryId : null;
+  const categoryIds = categoryId ? await loadCategorySubtreeIds(db, categoryId) : null;
+  const inCategory = (p: { categoryId: number }) => !categoryIds || categoryIds.has(p.categoryId);
   const partGroups = partFilter ? partTokenGroups(partFilter) : [];
   const partField = partFilter || null;
 
@@ -646,11 +676,13 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
     const vehicle = buildVehicleMeta(selection);
     const partNotes = selection.part?.notes ?? [];
     if (partNotes.length) vehicle.notes = [...vehicle.notes, ...partNotes];
-    const allProducts = selection.part ? selection.part.products : selection.products;
-    const brands = buildBrandFacets(allProducts);
+    const baseProducts = selection.part ? selection.part.products : selection.products;
+    const categoryCounts = directCategoryCounts(baseProducts);
+    const categoryProducts = categoryIds ? baseProducts.filter(inCategory) : baseProducts;
+    const brands = buildBrandFacets(categoryProducts);
 
-    const filtered = brandIds.size ? allProducts.filter((p) => brandIds.has(p.brandId)) : allProducts;
-    const totalAll = allProducts.length;
+    const filtered = brandIds.size ? categoryProducts.filter((p) => brandIds.has(p.brandId)) : categoryProducts;
+    const totalAll = baseProducts.length;
     const total = filtered.length;
     const pages = Math.max(1, Math.ceil(total / limit));
     const pageProducts = filtered.slice((page - 1) * limit, page * limit);
@@ -675,6 +707,7 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
       totalAll,
       items,
       brands,
+      categoryCounts,
       partial: { total: 0, items: [] },
       suggestions,
       vehicle,
@@ -687,8 +720,13 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
     const { primary, partial } = await findPartMatches(db, norm);
     const rawPrimary = [...primary.values()];
     const rawPartial = [...partial.values()];
-    const primaryEntries = rawPrimary.filter((e) => matchesPartFilter(e.product, partGroups));
-    const partialEntries = rawPartial.filter((e) => matchesPartFilter(e.product, partGroups));
+    const basePrimary = rawPrimary.filter((e) => matchesPartFilter(e.product, partGroups));
+    const basePartial = rawPartial.filter((e) => matchesPartFilter(e.product, partGroups));
+    const categorySource = basePrimary.length ? basePrimary : basePartial;
+    const categoryCounts = directCategoryCounts(categorySource.map((e) => e.product));
+
+    const primaryEntries = categoryIds ? basePrimary.filter((e) => categoryIds.has(e.product.categoryId)) : basePrimary;
+    const partialEntries = categoryIds ? basePartial.filter((e) => categoryIds.has(e.product.categoryId)) : basePartial;
 
     const facetSource = primaryEntries.length
       ? primaryEntries.map((e) => e.product)
@@ -696,7 +734,7 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
     const brands = buildBrandFacets(facetSource);
 
     const filteredPrimary = sortRankEntries(applyBrandFilter(primaryEntries, brandIds));
-    const totalAll = primaryEntries.length;
+    const totalAll = basePrimary.length;
     const total = filteredPrimary.length;
     const pages = Math.max(1, Math.ceil(total / limit));
     const pageEntries = filteredPrimary.slice((page - 1) * limit, page * limit);
@@ -706,12 +744,18 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
     const partialItems = filteredPartial.slice(0, 60).map(entryToItem);
 
     const notes: string[] = [];
-    if (partField && rawPrimary.length + rawPartial.length > 0 && totalAll === 0 && partialEntries.length === 0) {
+    if (
+      partField &&
+      !categoryId &&
+      rawPrimary.length + rawPartial.length > 0 &&
+      primaryEntries.length === 0 &&
+      partialEntries.length === 0
+    ) {
       notes.push(`По наименованию «${partField}» среди товаров по номеру «${query}» ничего не найдено.`);
     }
 
     let suggestions: SearchSuggestion[] = [];
-    if (rawPrimary.length === 0 && totalAll === 0) {
+    if (rawPrimary.length === 0 && basePrimary.length === 0) {
       suggestions = await suggestPartValues(db, norm, norm, rawPartial);
     }
 
@@ -731,6 +775,7 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
       totalAll,
       items,
       brands,
+      categoryCounts,
       partial: { total: filteredPartial.length, items: partialItems },
       suggestions,
     };
@@ -739,17 +784,19 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
   // --------------------------- Наименование запчасти -------------------------
   const partOnly = await searchProductsByPart(db, query, 2000);
   const rawText: TextEntry[] = partOnly.items.map((p) => ({ product: p }));
-  const textEntries = rawText.filter((e) => matchesPartFilter(e.product, partGroups));
+  const baseText = rawText.filter((e) => matchesPartFilter(e.product, partGroups));
+  const categoryCounts = directCategoryCounts(baseText.map((e) => e.product));
+  const textEntries = categoryIds ? baseText.filter((e) => categoryIds.has(e.product.categoryId)) : baseText;
   const brands = buildBrandFacets(textEntries.map((e) => e.product));
 
   const filteredText = sortTextEntries(applyBrandFilter(textEntries, brandIds));
-  const totalAll = textEntries.length;
+  const totalAll = baseText.length;
   const total = filteredText.length;
   const pages = Math.max(1, Math.ceil(total / limit));
   const pageItems = filteredText.slice((page - 1) * limit, page * limit).map(textEntryToItem);
 
   const notes: string[] = [];
-  if (partField && rawText.length > 0 && totalAll === 0) {
+  if (partField && !categoryId && rawText.length > 0 && baseText.length === 0) {
     notes.push(`Среди товаров по запросу «${query}» нет позиций с наименованием «${partField}».`);
   }
 
@@ -773,6 +820,7 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
     totalAll,
     items: pageItems,
     brands,
+    categoryCounts,
     partial: { total: 0, items: [] },
     suggestions,
   };

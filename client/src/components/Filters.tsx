@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SimpleRef } from '../types';
-import type { FlatCategory } from '../utils';
 
 export interface FilterValues {
   q: string;
@@ -14,7 +13,6 @@ export interface FilterValues {
 
 interface Props {
   values: FilterValues;
-  categories: FlatCategory[];
   brands: SimpleRef[];
   onChange: (patch: Partial<FilterValues>) => void;
 }
@@ -28,7 +26,7 @@ export const SORT_OPTIONS: { value: string; label: string }[] = [
   { value: 'new', label: 'Сначала новые' },
 ];
 
-export function Filters({ values, categories, brands, onChange }: Props) {
+export function Filters({ values, brands, onChange }: Props) {
   const [qLocal, setQLocal] = useState(values.q);
 
   useEffect(() => {
@@ -60,23 +58,6 @@ export function Filters({ values, categories, brands, onChange }: Props) {
       </div>
 
       <div className="filters__grid">
-        <label className="field">
-          <span className="field__label">Категория</span>
-          <select
-            className="input"
-            value={values.categoryId ?? ''}
-            onChange={(e) => onChange({ categoryId: e.target.value ? Number(e.target.value) : null })}
-          >
-            <option value="">Все категории</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {'\u00A0\u00A0'.repeat(c.depth)}
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
         <label className="field">
           <span className="field__label">Бренд</span>
           <select

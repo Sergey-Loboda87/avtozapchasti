@@ -27,6 +27,7 @@
  */
 import * as XLSX from 'xlsx';
 import { createDb, migrate } from '../src/db.js';
+import { ensureCatalogCategoryTree } from '../src/services/categoryTaxonomy.js';
 import { normalizeArticle, runImport } from '../src/services/importer.js';
 import { loadOneC77Snapshot } from '../src/services/oneC77.js';
 
@@ -153,6 +154,13 @@ if (outRows.length) {
   XLSX.utils.book_append_sheet(wb, ws, 'Товары');
   const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
   console.log(`Сформирован прайс для импорта: ${(buffer.length / 1024 / 1024).toFixed(1)} МБ`);
+
+  if (!dryRun) {
+    const taxonomy = await ensureCatalogCategoryTree(db);
+    if (taxonomy.created || taxonomy.moved) {
+      console.log(`Дерево категорий каталога: создано ${taxonomy.created}, перемещено ${taxonomy.moved}.`);
+    }
+  }
 
   const report = await runImport(db, buffer, {
     mode: dryRun ? 'dry_run' : 'apply',

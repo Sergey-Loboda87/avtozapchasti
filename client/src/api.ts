@@ -202,6 +202,7 @@ export const api = {
     q: string;
     part?: string;
     brands?: number[];
+    categoryId?: number | null;
     page?: number;
     limit?: number;
     modId?: number | null;
@@ -212,6 +213,7 @@ export const api = {
         q: p.q,
         part: p.part?.trim() || undefined,
         brands: p.brands && p.brands.length ? p.brands.join(',') : undefined,
+        category: p.categoryId ?? undefined,
         page: p.page && p.page > 1 ? p.page : undefined,
         limit: p.limit,
         mod: p.modId ?? undefined,

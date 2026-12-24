@@ -51,6 +51,7 @@ export function createCatalogRouter(db: Db): Router {
           q,
           part,
           brands,
+          categoryId: optionalPositiveId(req.query.category, 'id категории'),
           page: Number.isFinite(page) ? page : undefined,
           limit: Number.isFinite(limit) ? limit : undefined,
           modId: optionalPositiveId(req.query.mod, 'id модификации'),

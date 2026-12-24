@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { CategoryTree } from '../components/CategoryTree';
 import { Filters, type FilterValues } from '../components/Filters';
 import { Pagination } from '../components/Pagination';
-import { PartTypes } from '../components/PartTypes';
 import { ProductCard } from '../components/ProductCard';
 import { useAsync } from '../hooks';
-import { flattenCategories, plural } from '../utils';
+import { plural } from '../utils';
 
 export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -27,7 +27,7 @@ export function HomePage() {
 
   const refs = useAsync(async () => {
     const [categories, brands] = await Promise.all([api.categories(), api.brands()]);
-    return { categories: flattenCategories(categories.items), categoryTree: categories.items, brands: brands.items };
+    return { categoryTree: categories.items, brands: brands.items };
   }, 'refs');
 
   // Параметры подбора (?vin, ?part, ?mod) не влияют на каталог — не перезагружаем его при подборе
@@ -76,6 +76,8 @@ export function HomePage() {
   };
 
   const data = products.data;
+  const categoryTree = refs.data?.categoryTree ?? [];
+  const hasCategoryTree = categoryTree.length > 0;
 
   return (
     <div>
@@ -99,60 +101,64 @@ export function HomePage() {
       </section>
 
       <section className="section" aria-labelledby="catalog-title">
-        <div className="section__head">
-          <h2 id="catalog-title">Каталог запчастей</h2>
-          {data && (
-            <span className="muted">
-              {data.total} {plural(data.total, 'товар', 'товара', 'товаров')}
-            </span>
+        <div className={`catalog-layout${hasCategoryTree ? '' : ' catalog-layout--full'}`}>
+          {hasCategoryTree && (
+            <aside className="catalog-aside card card--flat" aria-label="Категории каталога">
+              <CategoryTree
+                categories={categoryTree}
+                activeId={values.categoryId}
+                onSelect={(categoryId) => updateParams({ categoryId })}
+                title="Категории каталога"
+              />
+            </aside>
           )}
-        </div>
 
-        <PartTypes
-          categories={refs.data?.categoryTree ?? []}
-          activeId={values.categoryId}
-          onSelect={(categoryId) => updateParams({ categoryId })}
-        />
+          <div className="catalog-main">
+            <div className="section__head">
+              <h2 id="catalog-title">Каталог запчастей</h2>
+              {data && (
+                <span className="muted">
+                  {data.total} {plural(data.total, 'товар', 'товара', 'товаров')}
+                </span>
+              )}
+            </div>
 
-        <Filters
-          values={values}
-          categories={refs.data?.categories ?? []}
-          brands={refs.data?.brands ?? []}
-          onChange={(patch) => updateParams(patch)}
-        />
+            <Filters values={values} brands={refs.data?.brands ?? []} onChange={(patch) => updateParams(patch)} />
 
-        {products.error && (
-          <div className="alert alert--error" role="alert">
-            {products.error}{' '}
-            <button type="button" className="btn btn--ghost btn--sm" onClick={products.reload}>
-              Повторить
-            </button>
-          </div>
-        )}
-
-        {products.loading && !data && <div className="loading">Загрузка каталога…</div>}
-
-        {data && data.items.length === 0 && (
-          <div className="empty-state">
-            Ничего не найдено. Измените поисковый запрос или сбросьте фильтры.
-            {values.q && (
-              <div className="muted" style={{ marginTop: 8 }}>
-                По запросу «{values.q}» товаров нет.
+            {products.error && (
+              <div className="alert alert--error" role="alert">
+                {products.error}{' '}
+                <button type="button" className="btn btn--ghost btn--sm" onClick={products.reload}>
+                  Повторить
+                </button>
               </div>
             )}
-          </div>
-        )}
 
-        {data && data.items.length > 0 && (
-          <>
-            <div className={`grid${products.loading ? ' grid--loading' : ''}`}>
-              {data.items.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
-            <Pagination page={data.page} pages={data.pages} onChange={(p) => updateParams({ page: p })} />
-          </>
-        )}
+            {products.loading && !data && <div className="loading">Загрузка каталога…</div>}
+
+            {data && data.items.length === 0 && (
+              <div className="empty-state">
+                Ничего не найдено. Измените поисковый запрос или сбросьте фильтры.
+                {values.q && (
+                  <div className="muted" style={{ marginTop: 8 }}>
+                    По запросу «{values.q}» товаров нет.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {data && data.items.length > 0 && (
+              <>
+                <div className={`grid${products.loading ? ' grid--loading' : ''}`}>
+                  {data.items.map((p) => (
+                    <ProductCard key={p.id} product={p} />
+                  ))}
+                </div>
+                <Pagination page={data.page} pages={data.pages} onChange={(p) => updateParams({ page: p })} />
+              </>
+            )}
+          </div>
+        </div>
       </section>
     </div>
   );

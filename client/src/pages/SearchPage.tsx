@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { CategoryTree } from '../components/CategoryTree';
 import { SearchForm } from '../components/SearchForm';
-import type { UnifiedSearchItem, UnifiedSearchResult, UnifiedSearchVehicle } from '../types';
+import { useAsync } from '../hooks';
+import type { CategoryNode, UnifiedSearchItem, UnifiedSearchResult, UnifiedSearchVehicle } from '../types';
 import { formatPrice } from '../utils';
 
 const PAGE_SIZE = 24;
@@ -190,15 +192,17 @@ interface SearchViewProps {
   part: string;
   modId: number | null;
   chassisId: number | null;
+  categories: CategoryNode[];
   onChooseMod: (id: number) => void;
   onChooseChassis: (id: number) => void;
 }
 
-function SearchView({ q, part, modId, chassisId, onChooseMod, onChooseChassis }: SearchViewProps) {
+function SearchView({ q, part, modId, chassisId, categories, onChooseMod, onChooseChassis }: SearchViewProps) {
   const [result, setResult] = useState<UnifiedSearchResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [categoryId, setCategoryId] = useState<number | null>(null);
   const [selectedBrands, setSelectedBrands] = useState<number[]>([]);
   const [brandsExpanded, setBrandsExpanded] = useState(false);
   const [showPartial, setShowPartial] = useState(true);
@@ -210,7 +214,16 @@ function SearchView({ q, part, modId, chassisId, onChooseMod, onChooseChassis }:
     setLoading(true);
     setError(null);
     api
-      .unifiedSearch({ q, part, brands: selectedBrands, page: 1, limit: PAGE_SIZE, modId, chassisId })
+      .unifiedSearch({
+        q,
+        part,
+        brands: selectedBrands,
+        categoryId,
+        page: 1,
+        limit: PAGE_SIZE,
+        modId,
+        chassisId,
+      })
       .then((res) => {
         if (!cancelled) setResult(res);
       })
@@ -227,7 +240,7 @@ function SearchView({ q, part, modId, chassisId, onChooseMod, onChooseChassis }:
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, part, brandKey, modId, chassisId]);
+  }, [q, part, brandKey, categoryId, modId, chassisId]);
 
   const loadMore = async () => {
     if (!result || loadingMore || result.page >= result.pages) return;
@@ -237,6 +250,7 @@ function SearchView({ q, part, modId, chassisId, onChooseMod, onChooseChassis }:
         q,
         part,
         brands: selectedBrands,
+        categoryId,
         page: result.page + 1,
         limit: PAGE_SIZE,
         modId,
@@ -267,7 +281,8 @@ function SearchView({ q, part, modId, chassisId, onChooseMod, onChooseChassis }:
         ...previewBrands,
         ...brands.filter((b) => selectedSet.has(b.id) && !previewBrands.some((p) => p.id === b.id)),
       ];
-  const hasSidebar = brands.length > 0 || (result?.partial.total ?? 0) > 0;
+  const hasCategoryTree = categories.length > 0 && Object.keys(result?.categoryCounts ?? {}).length > 0;
+  const hasSidebar = hasCategoryTree || brands.length > 0 || (result?.partial.total ?? 0) > 0;
   const partialVisible = !!result && result.partial.total > 0 && showPartial;
   const nothingFound = !!result && !error && result.totalAll === 0 && result.partial.total === 0;
   const mainTerm = q || result?.query || '';
@@ -323,6 +338,15 @@ function SearchView({ q, part, modId, chassisId, onChooseMod, onChooseChassis }:
         <div className={`rsearch-layout${hasSidebar ? '' : ' rsearch-layout--full'}`}>
           {hasSidebar && (
             <aside className="rsearch-sidebar card card--flat" aria-label="Фильтры результатов поиска">
+              {hasCategoryTree && (
+                <CategoryTree
+                  categories={categories}
+                  counts={result.categoryCounts}
+                  activeId={categoryId}
+                  onSelect={(id) => setCategoryId(id)}
+                  title="Категории каталога"
+                />
+              )}
               {brands.length > 0 && (
                 <div className="rsearch-filter">
                   <div className="rsearch-filter__title">
@@ -387,10 +411,19 @@ function SearchView({ q, part, modId, chassisId, onChooseMod, onChooseChassis }:
 
             {result.total === 0 && result.totalAll > 0 && (
               <div className="empty-state">
-                По выбранным брендам ничего не найдено.{' '}
-                <button type="button" className="btn btn--ghost btn--sm" onClick={() => setSelectedBrands([])}>
-                  Сбросить фильтр брендов
-                </button>
+                По выбранным фильтрам ничего не найдено.
+                <div className="rsearch-empty-filters">
+                  {categoryId !== null && (
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setCategoryId(null)}>
+                      Показать все категории
+                    </button>
+                  )}
+                  {selectedBrands.length > 0 && (
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setSelectedBrands([])}>
+                      Сбросить фильтр брендов
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -453,6 +486,8 @@ function SearchView({ q, part, modId, chassisId, onChooseMod, onChooseChassis }:
 
 export function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const categoriesRef = useAsync(() => api.categories(), 'categories');
+  const categories = categoriesRef.data?.items ?? [];
   const q = (searchParams.get('q') ?? '').trim();
   const part = (searchParams.get('part') ?? '').trim();
   const parseId = (raw: string | null): number | null => {
@@ -525,6 +560,7 @@ export function SearchPage() {
           part={part}
           modId={modId}
           chassisId={chassisId}
+          categories={categories}
           onChooseMod={onChooseMod}
           onChooseChassis={onChooseChassis}
         />
