@@ -174,17 +174,16 @@ export function HomePage() {
                 <h1>Запчасти для вашего автомобиля — точно и быстро</h1>
                 <p>
                   Найдите деталь по номеру (артикул, OEM или кросс-номер) или наименованию в поиске каталога ниже, а по
-                  номеру кузова или VIN — в поле «Каталоги». Поиск, каталог и схемы — на одной странице.
+                  номеру кузова или VIN — в разделе «Подбор по номеру кузова». Поиск, каталог и схемы — на одной странице.
                 </p>
               </div>
             </section>
 
             <section className="catalogs-entry card card--flat" id="catalogs" aria-labelledby="catalogs-title">
               <div className="catalogs-entry__head">
-                <h2 id="catalogs-title">Каталоги</h2>
+                <h2 id="catalogs-title">Подбор по номеру кузова</h2>
                 <p className="muted">
-                  Введите номер кузова или VIN — откроем каталог запчастей со схемами узлов и списком деталей для вашего
-                  автомобиля.
+                  Введите номер кузова или VIN — покажем результат подбора запчастей для вашего автомобиля.
                 </p>
               </div>
               <form className="catalogs-entry__form" onSubmit={onCatalogSubmit}>
@@ -196,10 +195,10 @@ export function HomePage() {
                   maxLength={40}
                   autoComplete="off"
                   spellCheck={false}
-                  aria-label="Номер кузова или VIN для каталога"
+                  aria-label="Номер кузова или VIN для подбора"
                 />
                 <button type="submit" className="btn btn--primary">
-                  Показать каталог
+                  Показать результат подбора
                 </button>
               </form>
               <div className="catalogs-entry__examples">
