@@ -40,13 +40,12 @@ export function HomePage() {
 
   // Поле «Каталоги»: ввод номера кузова/VIN открывает каталог со схемами узлов
   const [catalogInput, setCatalogInput] = useState(catalogMode ? q : '');
-  // Выбранная категория в результатах поиска (управляется деревом категорий слева или ссылкой из схем)
-  const categoryParam = parsePositiveId(searchParams.get('category'));
-  const [searchCategoryId, setSearchCategoryId] = useState<number | null>(categoryParam);
-  const searchKey = `${q}|${part}|${modId ?? ''}|${chassisId ?? ''}|${catalogMode ? 'catalog' : ''}`;
+  // Выбранная категория в результатах поиска (управляется деревом категорий слева)
+  const [searchCategoryId, setSearchCategoryId] = useState<number | null>(null);
+  const searchKey = `${q}|${part}|${typeof modId === 'number' ? modId : ''}|${typeof chassisId === 'number' ? chassisId : ''}|${catalogMode ? 'catalog' : ''}`;
   useEffect(() => {
-    setSearchCategoryId(categoryParam);
-  }, [searchKey, categoryParam]);
+    setSearchCategoryId(null);
+  }, [searchKey]);
   // Блок «Товары в наличии»: сколько карточек показано (увеличивается на этой же странице)
   const [inStockLimit, setInStockLimit] = useState(8);
   useEffect(() => {
