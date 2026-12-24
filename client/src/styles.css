@@ -2979,7 +2979,7 @@ textarea.input {
 
 .home-shell {
   display: grid;
-  grid-template-columns: clamp(240px, 16vw, 320px) minmax(0, 1fr);
+  grid-template-columns: clamp(260px, 17vw, 340px) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
@@ -2998,7 +2998,7 @@ textarea.input {
 }
 
 .rsearch-layout--three {
-  grid-template-columns: clamp(230px, 16vw, 320px) minmax(0, 1fr) clamp(270px, 19vw, 360px);
+  grid-template-columns: clamp(260px, 17vw, 340px) minmax(0, 1fr) clamp(300px, 20vw, 380px);
 }
 .rsearch-right {
   padding: 14px;
