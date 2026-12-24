@@ -1,4 +1,5 @@
 import type { Db, Queryable } from '../db.js';
+import { EXTRA_CHASSIS_CODES } from '../data/extraChassisCodes.js';
 import { normalizeChassisCode } from './bodyNumber.js';
 
 /**
@@ -280,4 +281,32 @@ export function validateChassisInput(body: any): { code: string; yearFrom: numbe
   const aliases = rawAliases.map((a: unknown) => String(a).trim().toUpperCase()).filter(Boolean);
   if (aliases.length > 20) errors.push('Слишком много алиасов (максимум 20)');
   return { code: code ?? '', yearFrom, yearTo, aliases, errors };
+}
+
+/**
+ * Идемпотентно добавляет популярные коды кузова (E11, NZE141 и т.п.), отсутствующие
+ * в открытом реестре, чтобы подбор по номеру кузова определял марку/модель и каталог.
+ */
+export async function ensureExtraChassisCodes(db: Db): Promise<{ created: number }> {
+  return db.tx(async (tx) => {
+    let created = 0;
+    for (const item of EXTRA_CHASSIS_CODES) {
+      const res = await upsertChassisCode(tx, {
+        code: item.code,
+        makeName: item.makeName,
+        modelName: item.modelName,
+        generation: item.generation,
+        variant: null,
+        yearFrom: item.yearFrom,
+        yearTo: item.yearTo,
+        aliases: item.aliases,
+        confidence: 'medium',
+        source: 'project supplement (common JDM chassis codes)',
+        sourceUrl: null,
+        license: null,
+      });
+      if (res.created) created += 1;
+    }
+    return { created };
+  });
 }

@@ -4,11 +4,14 @@ import { createDb, migrate } from './db.js';
 import { logger } from './logger.js';
 import { seed } from './seed.js';
 import { ensureCatalogCategoryTree } from './services/categoryTaxonomy.js';
+import { ensureExtraChassisCodes } from './services/chassisCodes.js';
 
 async function main() {
   const db = await createDb();
   await migrate(db);
   await seed(db);
+  const extraChassis = await ensureExtraChassisCodes(db);
+  if (extraChassis.created) logger.info(`chassis: добавлены популярные коды кузова — ${extraChassis.created}`);
   const taxonomy = await ensureCatalogCategoryTree(db);
   if (taxonomy.created || taxonomy.moved) {
     logger.info('categories: дерево каталога обновлено', taxonomy);
