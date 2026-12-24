@@ -123,9 +123,9 @@ ul {
 
 .container {
   width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 16px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 clamp(12px, 1.5vw, 28px);
 }
 
 .main {
@@ -2979,7 +2979,7 @@ textarea.input {
 
 .home-shell {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: clamp(240px, 16vw, 320px) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
@@ -2998,7 +2998,7 @@ textarea.input {
 }
 
 .rsearch-layout--three {
-  grid-template-columns: 240px minmax(0, 1fr) 290px;
+  grid-template-columns: clamp(230px, 16vw, 320px) minmax(0, 1fr) clamp(270px, 19vw, 360px);
 }
 .rsearch-right {
   padding: 14px;
