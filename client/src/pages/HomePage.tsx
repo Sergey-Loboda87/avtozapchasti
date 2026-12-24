@@ -3,9 +3,11 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { CategoryTree } from '../components/CategoryTree';
 import { Filters, type FilterValues } from '../components/Filters';
+import { OnlineSchemesPanel } from '../components/OnlineSchemesPanel';
 import { ProductCard } from '../components/ProductCard';
 import { UnifiedSearchResults } from '../components/UnifiedSearchResults';
 import { useAsync } from '../hooks';
+import type { UnifiedSearchResult } from '../types';
 import { plural } from '../utils';
 
 export function HomePage() {
@@ -39,6 +41,14 @@ export function HomePage() {
 
   // Поле «Каталоги»: ввод номера кузова/VIN открывает каталог со схемами узлов
   const [catalogInput, setCatalogInput] = useState(catalogMode ? q : '');
+  // Результат поиска и выбранная схема для правой колонки главной страницы
+  const [searchResult, setSearchResult] = useState<UnifiedSearchResult | null>(null);
+  const [searchCategoryId, setSearchCategoryId] = useState<number | null>(null);
+  const searchKey = `${q}|${part}|${modId ?? ''}|${chassisId ?? ''}|${catalogMode ? 'catalog' : ''}`;
+  useEffect(() => {
+    setSearchResult(null);
+    setSearchCategoryId(null);
+  }, [searchKey]);
   // Блок «Товары в наличии»: сколько карточек показано (увеличивается на этой же странице)
   const [inStockLimit, setInStockLimit] = useState(8);
   useEffect(() => {
@@ -135,17 +145,32 @@ export function HomePage() {
   return (
     <div>
       {hasQuery ? (
-        <UnifiedSearchResults
-          key={`${q}|${part}|${modId ?? ''}|${chassisId ?? ''}|${catalogMode ? 'catalog' : ''}`}
-          q={q}
-          part={part}
-          modId={modId}
-          chassisId={chassisId}
-          categories={categoryTree}
-          catalogMode={catalogMode}
-          onChooseMod={onChooseMod}
-          onChooseChassis={onChooseChassis}
-        />
+        <div className="home-query-shell">
+          <div className="home-query-results">
+            <UnifiedSearchResults
+              key={searchKey}
+              q={q}
+              part={part}
+              modId={modId}
+              chassisId={chassisId}
+              categories={categoryTree}
+              catalogMode={catalogMode}
+              categoryId={searchCategoryId}
+              onCategoryChange={setSearchCategoryId}
+              onResult={setSearchResult}
+              onChooseMod={onChooseMod}
+              onChooseChassis={onChooseChassis}
+            />
+          </div>
+          <aside className="home-right card card--flat" aria-label="Схемы узлов из онлайн-каталога">
+            <OnlineSchemesPanel
+              vehicle={searchResult?.vehicle}
+              schemes={searchResult?.schemes}
+              activeCategoryId={searchCategoryId}
+              onSelectCategory={setSearchCategoryId}
+            />
+          </aside>
+        </div>
       ) : (
         <div className={`home-shell${hasCategoryTree ? '' : ' home-shell--full'}`}>
           {hasCategoryTree && (
@@ -251,8 +276,11 @@ export function HomePage() {
                 </>
               )}
             </section>
-
           </div>
+
+          <aside className="home-right card card--flat" aria-label="Схемы узлов из онлайн-каталога">
+            <OnlineSchemesPanel />
+          </aside>
         </div>
       )}
     </div>

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useCart } from '../store/cart';
 import { CategoryTree } from './CategoryTree';
-import type { CategoryNode, SearchScheme, UnifiedSearchItem, UnifiedSearchResult, UnifiedSearchVehicle } from '../types';
+import type { CategoryNode, UnifiedSearchItem, UnifiedSearchResult, UnifiedSearchVehicle } from '../types';
 import { formatPrice } from '../utils';
 
 const PAGE_SIZE = 24;
@@ -198,74 +198,6 @@ function VehicleBanner({
   );
 }
 
-/** Схемы узлов каталога для найденного автомобиля: карточки видов запчастей с количеством деталей. */
-function SchemesCatalog({
-  schemes,
-  activeCategoryId,
-  onSelect,
-}: {
-  schemes: SearchScheme[];
-  activeCategoryId: number | null;
-  onSelect: (categoryId: number | null) => void;
-}) {
-  const groups = new Map<string, SearchScheme[]>();
-  for (const s of schemes) {
-    const g = s.groupName || 'Каталог';
-    const list = groups.get(g);
-    if (list) list.push(s);
-    else groups.set(g, [s]);
-  }
-  return (
-    <section className="schemes card card--flat" aria-label="Схемы узлов каталога">
-      <div className="schemes__head">
-        <div>
-          <h3>Каталог запчастей — схемы узлов</h3>
-          <div className="muted">
-            Выберите схему, чтобы показать запчасти узла. Схем в каталоге: {schemes.length}
-          </div>
-        </div>
-        {activeCategoryId !== null && (
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => onSelect(null)}>
-            Все схемы
-          </button>
-        )}
-      </div>
-      <div className="schemes__groups">
-        {[...groups.entries()].map(([groupName, list]) => (
-          <div key={groupName} className="schemes__group">
-            <div className="schemes__group-title">{groupName}</div>
-            <div className="schemes__grid">
-              {list.map((s) => {
-                const active = activeCategoryId === s.categoryId;
-                return (
-                  <button
-                    key={s.categoryId}
-                    type="button"
-                    className={`scheme-card${active ? ' scheme-card--active' : ''}`}
-                    aria-pressed={active}
-                    title={s.name}
-                    onClick={() => onSelect(active ? null : s.categoryId)}
-                  >
-                    <span className="scheme-card__img">
-                      {s.imageUrl ? (
-                        <img src={s.imageUrl} alt="" loading="lazy" />
-                      ) : (
-                        <span className="scheme-card__ph">Схема</span>
-                      )}
-                    </span>
-                    <span className="scheme-card__name">{s.name}</span>
-                    <span className="scheme-card__count">{s.count} шт.</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 interface UnifiedSearchResultsProps {
   q: string;
   part: string;
@@ -273,16 +205,30 @@ interface UnifiedSearchResultsProps {
   chassisId: number | null;
   categories: CategoryNode[];
   catalogMode: boolean;
+  categoryId: number | null;
+  onCategoryChange: (categoryId: number | null) => void;
+  onResult?: (result: UnifiedSearchResult | null) => void;
   onChooseMod: (id: number) => void;
   onChooseChassis: (id: number) => void;
 }
 
-export function UnifiedSearchResults({ q, part, modId, chassisId, categories, catalogMode, onChooseMod, onChooseChassis }: UnifiedSearchResultsProps) {
+export function UnifiedSearchResults({
+  q,
+  part,
+  modId,
+  chassisId,
+  categories,
+  catalogMode,
+  categoryId,
+  onCategoryChange,
+  onResult,
+  onChooseMod,
+  onChooseChassis,
+}: UnifiedSearchResultsProps) {
   const [result, setResult] = useState<UnifiedSearchResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [categoryId, setCategoryId] = useState<number | null>(null);
   const [selectedBrands, setSelectedBrands] = useState<number[]>([]);
   const [brandsExpanded, setBrandsExpanded] = useState(false);
   const [showPartial, setShowPartial] = useState(true);
@@ -293,6 +239,7 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
     let cancelled = false;
     setLoading(true);
     setError(null);
+    onResult?.(null);
     api
       .unifiedSearch({
         q,
@@ -306,11 +253,15 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
         chassisId,
       })
       .then((res) => {
-        if (!cancelled) setResult(res);
+        if (!cancelled) {
+          setResult(res);
+          onResult?.(res);
+        }
       })
       .catch((err) => {
         if (!cancelled) {
           setResult(null);
+          onResult?.(null);
           setError(err instanceof Error ? err.message : 'Не удалось выполнить поиск');
         }
       })
@@ -321,7 +272,7 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, part, brandKey, categoryId, catalogMode, modId, chassisId]);
+  }, [q, part, brandKey, categoryId, catalogMode, modId, chassisId, onResult]);
 
   const loadMore = async () => {
     if (!result || loadingMore || result.page >= result.pages) return;
@@ -365,10 +316,6 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
       ];
   const hasCategoryTree = categories.length > 0 && Object.keys(result?.categoryCounts ?? {}).length > 0;
   const hasSidebar = hasCategoryTree || brands.length > 0 || (result?.partial.total ?? 0) > 0;
-  const hasRightPanel =
-    !!result &&
-    result.kind === 'vehicle' &&
-    ((result.vehicle?.catalogs.length ?? 0) > 0 || result.schemes.length > 0);
   const partialVisible = !!result && result.partial.total > 0 && showPartial;
   const nothingFound = !!result && !error && result.totalAll === 0 && result.partial.total === 0;
   const mainTerm = q || result?.query || '';
@@ -424,11 +371,7 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
       {loading && !result && !error && <div className="loading">Ищем по базе каталога…</div>}
 
       {result && (
-        <div
-          className={`rsearch-layout${hasSidebar ? '' : ' rsearch-layout--full'}${
-            hasRightPanel ? ' rsearch-layout--three' : ''
-          }`}
-        >
+        <div className={`rsearch-layout${hasSidebar ? '' : ' rsearch-layout--full'}`}>
           {hasSidebar && (
             <aside className="rsearch-sidebar card card--flat" aria-label="Фильтры результатов поиска">
               {hasCategoryTree && (
@@ -436,7 +379,7 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
                   categories={categories}
                   counts={result.categoryCounts}
                   activeId={categoryId}
-                  onSelect={(id) => setCategoryId(id)}
+                  onSelect={(id) => onCategoryChange(id)}
                   title="Категории каталога"
                 />
               )}
@@ -507,7 +450,7 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
                 По выбранным фильтрам ничего не найдено.
                 <div className="rsearch-empty-filters">
                   {categoryId !== null && (
-                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setCategoryId(null)}>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => onCategoryChange(null)}>
                       Показать все категории
                     </button>
                   )}
@@ -572,34 +515,6 @@ export function UnifiedSearchResults({ q, part, modId, chassisId, categories, ca
             )}
           </div>
 
-          {hasRightPanel && (
-            <aside className="rsearch-right card card--flat" aria-label="Схемы узлов из онлайн-каталога">
-              {result.vehicle && result.vehicle.catalogs.length > 0 && (
-                <div className="rsearch-online-catalogs">
-                  <h3>Схемы узлов из онлайн-каталога</h3>
-                  <p className="muted">Оригинальные схемы узлов и номера деталей откроются в онлайн-каталоге:</p>
-                  <div className="rsearch-online-catalogs__list">
-                    {result.vehicle.catalogs.map((c) => (
-                      <a
-                        key={c.id}
-                        className={`btn btn--sm btn--block ${c.primary ? 'btn--primary' : 'btn--ghost'}`}
-                        href={c.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={c.description}
-                      >
-                        {c.kind === 'decoder' ? 'Декодер: ' : ''}
-                        {c.name} ↗
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {result.schemes.length > 0 && (
-                <SchemesCatalog schemes={result.schemes} activeCategoryId={categoryId} onSelect={setCategoryId} />
-              )}
-            </aside>
-          )}
         </div>
       )}
     </div>
