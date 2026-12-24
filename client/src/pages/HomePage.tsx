@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { CategoryTree } from '../components/CategoryTree';
 import { Filters, type FilterValues } from '../components/Filters';
-import { Pagination } from '../components/Pagination';
 import { ProductCard } from '../components/ProductCard';
 import { UnifiedSearchResults } from '../components/UnifiedSearchResults';
 import { useAsync } from '../hooks';
@@ -24,7 +23,6 @@ export function HomePage() {
     }),
     [searchParams],
   );
-  const page = Math.max(1, Number(searchParams.get('page')) || 1);
 
   // Единый поиск (артикул, OEM, VIN, номер кузова, наименование) — на этой же странице, что и каталог
   const q = (searchParams.get('q') ?? '').trim();
@@ -87,35 +85,6 @@ export function HomePage() {
     return { categoryTree: categories.items, brands: brands.items };
   }, 'refs');
 
-  // Параметры подбора (?vin, ?part, ?mod) не влияют на каталог — не перезагружаем его при подборе
-  const queryKey = useMemo(() => {
-    const sp = new URLSearchParams();
-    if (values.q) sp.set('q', values.q);
-    if (values.categoryId) sp.set('categoryId', String(values.categoryId));
-    if (values.brandId) sp.set('brandId', String(values.brandId));
-    if (values.priceMin) sp.set('priceMin', values.priceMin);
-    if (values.priceMax) sp.set('priceMax', values.priceMax);
-    if (values.inStock) sp.set('inStock', '1');
-    if (values.sort && values.sort !== 'default') sp.set('sort', values.sort);
-    if (page > 1) sp.set('page', String(page));
-    return sp.toString();
-  }, [values, page]);
-
-  const products = useAsync(() => {
-    const sp = new URLSearchParams(queryKey);
-    return api.products({
-      q: sp.get('q') ?? undefined,
-      categoryId: sp.get('categoryId') ? Number(sp.get('categoryId')) : null,
-      brandId: sp.get('brandId') ? Number(sp.get('brandId')) : null,
-      priceMin: sp.get('priceMin') !== null && sp.get('priceMin') !== '' ? Number(sp.get('priceMin')) : null,
-      priceMax: sp.get('priceMax') !== null && sp.get('priceMax') !== '' ? Number(sp.get('priceMax')) : null,
-      inStock: sp.get('inStock') === '1',
-      sort: sp.get('sort') ?? undefined,
-      page: Math.max(1, Number(sp.get('page')) || 1),
-      limit: 24,
-    });
-  }, queryKey);
-
   // Товары в наличии (между блоком «Каталоги» и каталогом); обновляются при выборе фильтров на этой же странице
   const inStockKey = useMemo(() => {
     const sp = new URLSearchParams();
@@ -145,7 +114,7 @@ export function HomePage() {
     });
   }, inStockKey);
 
-  const updateParams = (patch: Partial<FilterValues> & { page?: number }) => {
+  const updateParams = (patch: Partial<FilterValues>) => {
     const next = new URLSearchParams(searchParams);
     const merged: Record<string, unknown> = { ...values, ...patch };
     for (const key of ['q', 'categoryId', 'brandId', 'priceMin', 'priceMax', 'sort']) {
@@ -155,13 +124,10 @@ export function HomePage() {
     }
     if (merged.inStock) next.set('inStock', '1');
     else next.delete('inStock');
-    const nextPage = patch.page ?? (Object.keys(patch).some((k) => k !== 'page') ? 1 : page);
-    if (nextPage > 1) next.set('page', String(nextPage));
-    else next.delete('page');
+    next.delete('page');
     setSearchParams(next, { replace: true });
   };
 
-  const data = products.data;
   const inStockData = inStockProducts.data;
   const categoryTree = refs.data?.categoryTree ?? [];
   const hasCategoryTree = categoryTree.length > 0;
@@ -286,51 +252,6 @@ export function HomePage() {
               )}
             </section>
 
-            <section className="section" aria-labelledby="catalog-title">
-              <div className="catalog-main">
-                <div className="section__head">
-                  <h2 id="catalog-title">Каталог запчастей</h2>
-                  {data && (
-                    <span className="muted">
-                      {data.total} {plural(data.total, 'товар', 'товара', 'товаров')}
-                    </span>
-                  )}
-                </div>
-
-                {products.error && (
-                  <div className="alert alert--error" role="alert">
-                    {products.error}{' '}
-                    <button type="button" className="btn btn--ghost btn--sm" onClick={products.reload}>
-                      Повторить
-                    </button>
-                  </div>
-                )}
-
-                {products.loading && !data && <div className="loading">Загрузка каталога…</div>}
-
-                {data && data.items.length === 0 && (
-                  <div className="empty-state">
-                    Ничего не найдено. Измените поисковый запрос или сбросьте фильтры.
-                    {values.q && (
-                      <div className="muted" style={{ marginTop: 8 }}>
-                        По запросу «{values.q}» товаров нет.
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {data && data.items.length > 0 && (
-                  <>
-                    <div className={`grid${products.loading ? ' grid--loading' : ''}`}>
-                      {data.items.map((p) => (
-                        <ProductCard key={p.id} product={p} />
-                      ))}
-                    </div>
-                    <Pagination page={data.page} pages={data.pages} onChange={(p) => updateParams({ page: p })} />
-                  </>
-                )}
-              </div>
-            </section>
           </div>
         </div>
       )}

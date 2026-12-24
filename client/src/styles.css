@@ -3123,3 +3123,8 @@ textarea.input {
     max-height: none;
   }
 }
+
+.rsearch-add-btn {
+  margin-top: 6px;
+  width: 100%;
+}

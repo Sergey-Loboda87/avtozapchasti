@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { useCart } from '../store/cart';
 import { CategoryTree } from './CategoryTree';
 import type { CategoryNode, SearchScheme, UnifiedSearchItem, UnifiedSearchResult, UnifiedSearchVehicle } from '../types';
 import { formatPrice } from '../utils';
@@ -15,7 +16,15 @@ function Availability({ stock }: { stock: number }) {
 }
 
 function SearchResultRow({ item }: { item: UnifiedSearchItem }) {
+  const cart = useCart();
   const [analogsOpen, setAnalogsOpen] = useState(false);
+  const [added, setAdded] = useState(false);
+
+  const onAdd = () => {
+    cart.add(item, 1);
+    setAdded(true);
+    window.setTimeout(() => setAdded(false), 1200);
+  };
 
   return (
     <>
@@ -52,6 +61,15 @@ function SearchResultRow({ item }: { item: UnifiedSearchItem }) {
         </div>
         <div className="rsearch-cell rsearch-cell--avail" data-label="Наличие">
           <Availability stock={item.stock} />
+          <button
+            type="button"
+            className={`btn btn--primary btn--sm rsearch-add-btn${added ? ' btn--added' : ''}`}
+            disabled={item.stock <= 0}
+            onClick={onAdd}
+            title="Добавить в корзину"
+          >
+            {added ? 'Добавлено ✓' : 'В корзину'}
+          </button>
         </div>
       </div>
       {analogsOpen && item.analogs.length > 0 && (
