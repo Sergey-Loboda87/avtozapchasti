@@ -1,16 +1,14 @@
 import { useMemo } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { Filters, type FilterValues } from '../components/Filters';
 import { Pagination } from '../components/Pagination';
 import { PartTypes } from '../components/PartTypes';
 import { ProductCard } from '../components/ProductCard';
-import { VinInput } from '../components/VinInput';
 import { useAsync } from '../hooks';
 import { flattenCategories, plural } from '../utils';
 
 export function HomePage() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const values: FilterValues = useMemo(
@@ -61,14 +59,6 @@ export function HomePage() {
     });
   }, queryKey);
 
-  // Подбор по VIN/номеру кузова — на отдельной странице /selection (витрина и подбор разделены)
-  const onVinSearch = (vin: string, part?: string) => {
-    const sp = new URLSearchParams();
-    if (vin) sp.set('vin', vin);
-    if (part) sp.set('part', part);
-    navigate(`/selection${sp.toString() ? `?${sp.toString()}` : ''}`);
-  };
-
   const updateParams = (patch: Partial<FilterValues> & { page?: number }) => {
     const next = new URLSearchParams(searchParams);
     const merged: Record<string, unknown> = { ...values, ...patch };
@@ -93,21 +83,18 @@ export function HomePage() {
         <div className="hero__text">
           <h1>Запчасти для вашего автомобиля — точно и быстро</h1>
           <p>
-            Найдите деталь по номеру (артикул, OEM или кросс-номер), VIN или номеру кузова в строке поиска сверху либо
-            подберите запчасти по автомобилю на отдельной странице.
+            Найдите деталь по номеру (артикул, OEM или кросс-номер), VIN, номеру кузова или наименованию в едином окне
+            поиска либо просмотрите каталог магазина.
           </p>
-          <div className="hero__actions">
-            <Link to="/selection" className="btn btn--secondary">
-              Подбор по VIN или номеру кузова →
-            </Link>
-            <Link to="/search" className="btn btn--ghost hero__search-link">
-              Поиск по номеру детали →
-            </Link>
-          </div>
         </div>
-        <div className="hero__vin card card--flat">
-          <h2>Подбор по VIN или номеру кузова</h2>
-          <VinInput onSearch={onVinSearch} />
+        <div className="hero__vin card card--flat hero__search-cta">
+          <h2>Поиск запчастей</h2>
+          <p className="muted">
+            Номер детали, VIN, номер кузова и наименование запчасти — в одном окне: результаты, аналоги, цены и наличие.
+          </p>
+          <Link to="/search" className="btn btn--primary btn--lg">
+            Открыть поиск запчастей →
+          </Link>
         </div>
       </section>
 

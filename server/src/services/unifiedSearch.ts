@@ -19,7 +19,7 @@ import { normalizeVehicleIdText, parseFrameNumber } from './bodyNumber.js';
 import type { CatalogLink } from './catalogLinks.js';
 import { PRODUCT_SELECT, mapProduct, suggestPartNames } from './catalog.js';
 import { normalizeOemNumber } from './oemRefs.js';
-import { searchProductsByPart, selectByVin, type VinSelectionResult } from './selection.js';
+import { partTokenGroups, productHaystack, searchProductsByPart, selectByVin, type VinSelectionResult } from './selection.js';
 import { validateVin } from './vin.js';
 
 export interface SearchSuggestion {
@@ -96,6 +96,10 @@ export interface UnifiedSearchResult {
   query: string;
   kind: 'vehicle' | 'part' | 'text';
   normalized: string;
+  /** Наименование запчасти — дополнительный фильтр к основному запросу */
+  part: string | null;
+  /** Пояснения (например, если по наименованию среди найденных товаров ничего нет) */
+  notes: string[];
   page: number;
   limit: number;
   pages: number;
@@ -115,6 +119,8 @@ export interface UnifiedSearchResult {
 
 export interface UnifiedSearchInput {
   q: string;
+  /** Наименование запчасти (необязательный фильтр; если q пуст — поиск по наименованию) */
+  part?: string;
   brands?: number[];
   page?: number;
   limit?: number;
@@ -140,6 +146,12 @@ interface RankEntry {
 
 interface TextEntry {
   product: Product;
+}
+
+function matchesPartFilter(product: Product, groups: string[][]): boolean {
+  if (!groups.length) return true;
+  const hay = productHaystack(product);
+  return groups.every((g) => g.some((alt) => hay.includes(alt)));
 }
 
 type DetectedQuery =
@@ -495,7 +507,7 @@ function buildVehicleMeta(selection: VinSelectionResult): UnifiedSearchVehicle {
     if (generation) title += ` (${generation})`;
     if (years) title += `, ${years}`;
   }
-  const selectionUrl = `/selection?vin=${encodeURIComponent(selection.vin)}`;
+  const selectionUrl = `/search?q=${encodeURIComponent(selection.vin)}`;
   return {
     kind: selection.kind === 'vin' ? 'vin' : 'frame',
     input: selection.vin,
@@ -593,9 +605,25 @@ async function suggestTextValues(db: Queryable, raw: string): Promise<SearchSugg
 }
 
 export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): Promise<UnifiedSearchResult> {
-  const query = String(input.q ?? '').trim();
+  const rawQuery = String(input.q ?? '').trim();
+  const rawPart = String(input.part ?? '').trim();
+  if (rawPart.length > 120) {
+    throw new HttpError(400, 'Слишком длинное наименование запчасти (максимум 120 символов)', undefined, 'INVALID_QUERY');
+  }
+  // Если основное поле пустое, а указано наименование запчасти — ищем по наименованию по всему каталогу.
+  let query = rawQuery;
+  let partFilter = rawPart;
+  if (!query && partFilter) {
+    query = partFilter;
+    partFilter = '';
+  }
   if (!query) {
-    throw new HttpError(400, 'Введите номер детали, OEM-номер, VIN или номер кузова', undefined, 'INVALID_QUERY');
+    throw new HttpError(
+      400,
+      'Введите номер детали, OEM-номер, VIN, номер кузова или наименование запчасти',
+      undefined,
+      'INVALID_QUERY',
+    );
   }
   if (query.length < 2) {
     throw new HttpError(400, 'Введите не менее 2 символов для поиска', undefined, 'INVALID_QUERY');
@@ -607,18 +635,21 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
   const page = Math.max(1, Math.floor(input.page ?? 1) || 1);
   const limit = Math.min(60, Math.max(1, Math.floor(input.limit ?? 24) || 24));
   const brandIds = new Set((input.brands ?? []).filter((n) => Number.isInteger(n) && n > 0));
+  const partGroups = partFilter ? partTokenGroups(partFilter) : [];
+  const partField = partFilter || null;
 
   const detected = await detectQuery(db, query);
 
   // ------------------------------ Автомобиль --------------------------------
   if (detected.kind === 'vehicle') {
-    const selection = await selectByVin(db, query, input.modId ?? null, input.chassisId ?? null, null);
+    const selection = await selectByVin(db, query, input.modId ?? null, input.chassisId ?? null, partFilter || null);
     const vehicle = buildVehicleMeta(selection);
-    const allProducts = selection.products;
+    const partNotes = selection.part?.notes ?? [];
+    if (partNotes.length) vehicle.notes = [...vehicle.notes, ...partNotes];
+    const allProducts = selection.part ? selection.part.products : selection.products;
     const brands = buildBrandFacets(allProducts);
 
-    let filtered = brandIds.size ? allProducts.filter((p) => brandIds.has(p.brandId)) : allProducts;
-    if (!filtered.length) filtered = [];
+    const filtered = brandIds.size ? allProducts.filter((p) => brandIds.has(p.brandId)) : allProducts;
     const totalAll = allProducts.length;
     const total = filtered.length;
     const pages = Math.max(1, Math.ceil(total / limit));
@@ -635,6 +666,8 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
       query,
       kind: 'vehicle',
       normalized: selection.vin,
+      part: partField,
+      notes: partNotes,
       page,
       limit,
       pages,
@@ -652,8 +685,10 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
   if (detected.kind === 'part') {
     const norm = detected.norm;
     const { primary, partial } = await findPartMatches(db, norm);
-    const primaryEntries = [...primary.values()];
-    const partialEntries = [...partial.values()];
+    const rawPrimary = [...primary.values()];
+    const rawPartial = [...partial.values()];
+    const primaryEntries = rawPrimary.filter((e) => matchesPartFilter(e.product, partGroups));
+    const partialEntries = rawPartial.filter((e) => matchesPartFilter(e.product, partGroups));
 
     const facetSource = primaryEntries.length
       ? primaryEntries.map((e) => e.product)
@@ -670,9 +705,14 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
     const filteredPartial = sortRankEntries(applyBrandFilter(partialEntries, brandIds));
     const partialItems = filteredPartial.slice(0, 60).map(entryToItem);
 
+    const notes: string[] = [];
+    if (partField && rawPrimary.length + rawPartial.length > 0 && totalAll === 0 && partialEntries.length === 0) {
+      notes.push(`По наименованию «${partField}» среди товаров по номеру «${query}» ничего не найдено.`);
+    }
+
     let suggestions: SearchSuggestion[] = [];
-    if (totalAll === 0) {
-      suggestions = await suggestPartValues(db, norm, norm, partialEntries);
+    if (rawPrimary.length === 0 && totalAll === 0) {
+      suggestions = await suggestPartValues(db, norm, norm, rawPartial);
     }
 
     await loadAnalogs(db, items, norm);
@@ -682,6 +722,8 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
       query,
       kind: 'part',
       normalized: norm,
+      part: partField,
+      notes,
       page,
       limit,
       pages,
@@ -696,7 +738,8 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
 
   // --------------------------- Наименование запчасти -------------------------
   const partOnly = await searchProductsByPart(db, query, 2000);
-  const textEntries: TextEntry[] = partOnly.items.map((p) => ({ product: p }));
+  const rawText: TextEntry[] = partOnly.items.map((p) => ({ product: p }));
+  const textEntries = rawText.filter((e) => matchesPartFilter(e.product, partGroups));
   const brands = buildBrandFacets(textEntries.map((e) => e.product));
 
   const filteredText = sortTextEntries(applyBrandFilter(textEntries, brandIds));
@@ -705,8 +748,13 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
   const pages = Math.max(1, Math.ceil(total / limit));
   const pageItems = filteredText.slice((page - 1) * limit, page * limit).map(textEntryToItem);
 
+  const notes: string[] = [];
+  if (partField && rawText.length > 0 && totalAll === 0) {
+    notes.push(`Среди товаров по запросу «${query}» нет позиций с наименованием «${partField}».`);
+  }
+
   let suggestions: SearchSuggestion[] = [];
-  if (totalAll === 0) {
+  if (rawText.length === 0) {
     suggestions = await suggestTextValues(db, query);
   }
 
@@ -716,6 +764,8 @@ export async function unifiedSearch(db: Queryable, input: UnifiedSearchInput): P
     query,
     kind: 'text',
     normalized: query.toLowerCase(),
+    part: partField,
+    notes,
     page,
     limit,
     pages,

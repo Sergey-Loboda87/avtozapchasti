@@ -15,8 +15,7 @@ export function Layout() {
           </div>
           <div className="footer__links">
             <Link to="/">Каталог</Link>
-            <Link to="/search">Поиск по номеру</Link>
-            <Link to="/selection">Подбор по авто</Link>
+            <Link to="/search">Поиск запчастей</Link>
             <Link to="/cart">Корзина</Link>
             <Link to="/offline">Офлайн-режим</Link>
             <a href="/images/parts/credits.json" target="_blank" rel="noopener">

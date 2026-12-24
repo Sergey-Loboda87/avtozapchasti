@@ -262,7 +262,7 @@ function stemRu(word: string): string {
   return w.length >= 3 ? w : w0;
 }
 
-function partTokenGroups(query: string): string[][] {
+export function partTokenGroups(query: string): string[][] {
   const words = query.toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/i).filter(Boolean);
   const groups: string[][] = [];
   const seen = new Set<string>();
@@ -289,7 +289,7 @@ function usableCategoryName(categoryName: string | null | undefined): string {
   return c.includes(',') ? '' : c;
 }
 
-function productHaystack(p: { name: string; categoryName: string; article: string; oemNumber: string | null }): string {
+export function productHaystack(p: { name: string; categoryName: string; article: string; oemNumber: string | null }): string {
   // бренд не используем: в прайсе это часто общие группы; категория — вид запчасти
   // из классификатора («Амортизаторы и стойки», «Подушки двигателя»)
   return [p.name, usableCategoryName(p.categoryName), p.article, p.oemNumber ?? '']

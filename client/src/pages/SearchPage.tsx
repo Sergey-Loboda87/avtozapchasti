@@ -79,10 +79,10 @@ function SearchResultRow({ item }: { item: UnifiedSearchItem }) {
 /** Таблица результатов в стиле Росско: группы по наличию, колонки Бренд / Артикул-Наименование / Цена / Наличие. */
 function ResultTable({ items }: { items: UnifiedSearchItem[] }) {
   const inStock = items.filter((i) => i.stock > 0);
-  const outOfStock = items.filter((i) => i.stock <= 0);
+  const outStock = items.filter((i) => i.stock <= 0);
   const groups = [
     { key: 'in', title: 'В наличии', items: inStock },
-    { key: 'out', title: 'Нет в наличии', items: outOfStock },
+    { key: 'out', title: 'Нет в наличии', items: outStock },
   ].filter((g) => g.items.length > 0);
 
   return (
@@ -173,7 +173,7 @@ function VehicleBanner({
 
       <div className="rsearch-vehicle__actions">
         <Link to={vehicle.selectionUrl} className="btn btn--ghost btn--sm">
-          Подробный подбор по автомобилю →
+          Все запчасти по этому автомобилю →
         </Link>
         {vehicle.catalogs.map((c) => (
           <a key={c.id} className="btn btn--ghost btn--sm" href={c.url} target="_blank" rel="noopener noreferrer">
@@ -185,54 +185,16 @@ function VehicleBanner({
   );
 }
 
-function SearchStart() {
-  return (
-    <div>
-      <div className="page-head">
-        <h1>Поиск запчастей</h1>
-        <p className="muted">
-          Введите номер детали (артикул, OEM-номер или кросс-номер), VIN, номер кузова или наименование запчасти — покажем
-          подходящие товары, цены, наличие и аналоги.
-        </p>
-      </div>
-      <div className="card card--flat search-start">
-        <SearchForm variant="large" />
-        <div className="search-start__examples">
-          <span className="muted">Например:</span>
-          {EXAMPLES.map((ex) => (
-            <Link key={ex} to={`/search?q=${encodeURIComponent(ex)}`} className="search-example">
-              {ex}
-            </Link>
-          ))}
-        </div>
-        <ul className="search-start__hints muted">
-          <li>
-            <strong>Номер детали</strong> — артикул или OEM/кросс-номер: 20310FC000, 12361-21100, 334189.
-          </li>
-          <li>
-            <strong>Номер кузова</strong> — код и серия: SF5-055089, NZE141-6012345, DBA-NZE141-6012345.
-          </li>
-          <li>
-            <strong>VIN</strong> — 17 символов.
-          </li>
-          <li>
-            <strong>Наименование</strong> — например, «колодки тормозные» или «амортизаторы».
-          </li>
-        </ul>
-      </div>
-    </div>
-  );
-}
-
 interface SearchViewProps {
   q: string;
+  part: string;
   modId: number | null;
   chassisId: number | null;
   onChooseMod: (id: number) => void;
   onChooseChassis: (id: number) => void;
 }
 
-function SearchView({ q, modId, chassisId, onChooseMod, onChooseChassis }: SearchViewProps) {
+function SearchView({ q, part, modId, chassisId, onChooseMod, onChooseChassis }: SearchViewProps) {
   const [result, setResult] = useState<UnifiedSearchResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -248,7 +210,7 @@ function SearchView({ q, modId, chassisId, onChooseMod, onChooseChassis }: Searc
     setLoading(true);
     setError(null);
     api
-      .unifiedSearch({ q, brands: selectedBrands, page: 1, limit: PAGE_SIZE, modId, chassisId })
+      .unifiedSearch({ q, part, brands: selectedBrands, page: 1, limit: PAGE_SIZE, modId, chassisId })
       .then((res) => {
         if (!cancelled) setResult(res);
       })
@@ -265,7 +227,7 @@ function SearchView({ q, modId, chassisId, onChooseMod, onChooseChassis }: Searc
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, brandKey, modId, chassisId]);
+  }, [q, part, brandKey, modId, chassisId]);
 
   const loadMore = async () => {
     if (!result || loadingMore || result.page >= result.pages) return;
@@ -273,6 +235,7 @@ function SearchView({ q, modId, chassisId, onChooseMod, onChooseChassis }: Searc
     try {
       const next = await api.unifiedSearch({
         q,
+        part,
         brands: selectedBrands,
         page: result.page + 1,
         limit: PAGE_SIZE,
@@ -307,15 +270,29 @@ function SearchView({ q, modId, chassisId, onChooseMod, onChooseChassis }: Searc
   const hasSidebar = brands.length > 0 || (result?.partial.total ?? 0) > 0;
   const partialVisible = !!result && result.partial.total > 0 && showPartial;
   const nothingFound = !!result && !error && result.totalAll === 0 && result.partial.total === 0;
+  const mainTerm = q || result?.query || '';
+  const queryLabel =
+    result?.kind === 'vehicle'
+      ? 'Номер кузова / VIN'
+      : result?.kind === 'part'
+        ? 'Номер детали'
+        : q
+          ? 'Запрос'
+          : 'Наименование запчасти';
 
   return (
     <div>
       <div className="rsearch-head">
         <div>
-          <h1>Результаты поиска</h1>
+          <h2 className="rsearch-title">Результаты поиска</h2>
           <div className="rsearch-query">
-            {result?.kind === 'vehicle' ? 'Номер кузова / VIN' : result?.kind === 'part' ? 'Номер детали' : 'Запрос'}:{' '}
-            <strong>{q}</strong>
+            {queryLabel}: <strong>{mainTerm}</strong>
+            {result?.part && (
+              <>
+                {' '}
+                · Наименование запчасти: <strong>{result.part}</strong>
+              </>
+            )}
           </div>
         </div>
         {result && !error && (
@@ -435,7 +412,7 @@ function SearchView({ q, modId, chassisId, onChooseMod, onChooseChassis }: Searc
             {partialVisible && (
               <div className="rsearch-partial">
                 <div className="rsearch-partial__head">
-                  <h2>Частичные совпадения</h2>
+                  <h3>Частичные совпадения</h3>
                   <span className="muted">
                     Найдено: {result.partial.total}
                     {result.partial.total > result.partial.items.length
@@ -449,8 +426,12 @@ function SearchView({ q, modId, chassisId, onChooseMod, onChooseChassis }: Searc
 
             {nothingFound && !loading && (
               <div className="empty-state rsearch-empty">
-                <div className="rsearch-empty__title">По запросу «{q}» ничего не найдено</div>
-                <p>Убедитесь, что верно ввели номер запчасти, VIN-номер или номер кузова автомобиля.</p>
+                <div className="rsearch-empty__title">По запросу «{mainTerm}» ничего не найдено</div>
+                <p>
+                  {result.notes.length > 0 && !result.vehicle
+                    ? result.notes.join(' ')
+                    : 'Убедитесь, что верно ввели номер запчасти, VIN-номер или номер кузова автомобиля.'}
+                </p>
                 {result.suggestions.length === 0 && (
                   <div className="search-start__examples">
                     <span className="muted">Попробуйте, например:</span>
@@ -473,6 +454,7 @@ function SearchView({ q, modId, chassisId, onChooseMod, onChooseChassis }: Searc
 export function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const q = (searchParams.get('q') ?? '').trim();
+  const part = (searchParams.get('part') ?? '').trim();
   const parseId = (raw: string | null): number | null => {
     if (!raw) return null;
     const n = Number(raw);
@@ -480,6 +462,7 @@ export function SearchPage() {
   };
   const modId = parseId(searchParams.get('mod'));
   const chassisId = parseId(searchParams.get('chassis'));
+  const hasQuery = !!(q || part);
 
   const onChooseMod = (id: number) => {
     const next = new URLSearchParams(searchParams);
@@ -495,16 +478,57 @@ export function SearchPage() {
     setSearchParams(next);
   };
 
-  if (!q) return <SearchStart />;
-
   return (
-    <SearchView
-      key={`${q}|${modId ?? ''}|${chassisId ?? ''}`}
-      q={q}
-      modId={modId}
-      chassisId={chassisId}
-      onChooseMod={onChooseMod}
-      onChooseChassis={onChooseChassis}
-    />
+    <div className="search-page">
+      <div className="page-head">
+        <h1>Поиск запчастей</h1>
+        <p className="muted">
+          Номер детали (артикул, OEM или кросс-номер), VIN, номер кузова или наименование запчасти — всё в одном окне.
+        </p>
+      </div>
+
+      <div className="card card--flat search-panel">
+        <SearchForm initial={q} initialPart={part} variant={hasQuery ? 'page' : 'large'} />
+        {!hasQuery && (
+          <>
+            <div className="search-start__examples">
+              <span className="muted">Например:</span>
+              {EXAMPLES.map((ex) => (
+                <Link key={ex} to={`/search?q=${encodeURIComponent(ex)}`} className="search-example">
+                  {ex}
+                </Link>
+              ))}
+            </div>
+            <ul className="search-start__hints muted">
+              <li>
+                <strong>Номер детали</strong> — артикул или OEM/кросс-номер: 20310FC000, 12361-21100, 334189.
+              </li>
+              <li>
+                <strong>Номер кузова</strong> — код и серия: SF5-055089, NZE141-6012345, DBA-NZE141-6012345.
+              </li>
+              <li>
+                <strong>VIN</strong> — 17 символов.
+              </li>
+              <li>
+                <strong>Наименование</strong> — «колодки тормозные», «амортизаторы»; можно указать вместе с номером
+                кузова или VIN, чтобы отфильтровать товары по виду запчасти.
+              </li>
+            </ul>
+          </>
+        )}
+      </div>
+
+      {hasQuery && (
+        <SearchView
+          key={`${q}|${part}|${modId ?? ''}|${chassisId ?? ''}`}
+          q={q}
+          part={part}
+          modId={modId}
+          chassisId={chassisId}
+          onChooseMod={onChooseMod}
+          onChooseChassis={onChooseChassis}
+        />
+      )}
+    </div>
   );
 }

@@ -210,6 +210,10 @@ export interface UnifiedSearchResult {
   query: string;
   kind: 'vehicle' | 'part' | 'text';
   normalized: string;
+  /** Наименование запчасти — дополнительный фильтр к основному запросу */
+  part: string | null;
+  /** Пояснения к результату */
+  notes: string[];
   page: number;
   limit: number;
   pages: number;

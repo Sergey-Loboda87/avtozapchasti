@@ -1,16 +1,13 @@
 import { useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useOnline } from '../hooks';
 import { useCart } from '../store/cart';
-import { SearchForm } from './SearchForm';
 
 export function Header() {
   const { count } = useCart();
   const online = useOnline();
-  const location = useLocation();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const initialSearch = location.pathname === '/search' ? (new URLSearchParams(location.search).get('q') ?? '') : '';
 
   return (
     <>
@@ -35,8 +32,6 @@ export function Header() {
             </span>
           </Link>
 
-          <SearchForm initial={initialSearch} />
-
           <button
             type="button"
             className="burger"
@@ -54,11 +49,11 @@ export function Header() {
               Каталог
             </NavLink>
             <NavLink
-              to="/selection"
+              to="/search"
               className={({ isActive }) => `nav__link${isActive ? ' nav__link--active' : ''}`}
               onClick={close}
             >
-              Подбор по авто
+              Поиск запчастей
             </NavLink>
             <NavLink
               to="/cart"

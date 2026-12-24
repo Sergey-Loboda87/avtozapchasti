@@ -47,7 +47,7 @@ describe('единый поиск: номер кузова и VIN', () => {
     expect(r.vehicle?.kind).toBe('frame');
     expect(r.vehicle?.status).toBe('resolved');
     expect(r.vehicle?.title).toContain('Toyota Corolla Axio');
-    expect(r.vehicle?.selectionUrl).toContain('/selection?vin=NZE141-6012345');
+    expect(r.vehicle?.selectionUrl).toBe('/search?q=NZE141-6012345');
     expect(r.totalAll).toBeGreaterThanOrEqual(4);
     expect(r.total).toBe(r.totalAll);
     expect(r.items.length).toBe(2);
@@ -81,6 +81,27 @@ describe('единый поиск: номер кузова и VIN', () => {
     const r = await unifiedSearch(db, { q: 'NZE141', limit: 5 });
     expect(r.kind).toBe('vehicle');
     expect(r.vehicle?.status).toBe('resolved');
+  });
+
+  it('уточняет подбор по автомобилю наименованием запчасти (в одном запросе)', async () => {
+    const r = await unifiedSearch(db, { q: 'NZE141-6012345', part: 'подушка двигателя', limit: 60 });
+    expect(r.kind).toBe('vehicle');
+    expect(r.part).toBe('подушка двигателя');
+    const articles = r.items.map((i) => i.article);
+    expect(articles.sort()).toEqual([
+      '12361-21100 / 12361-0D230 (NAKAM)',
+      '12361-21100/0D230 (678)',
+      'A2-555',
+    ]);
+    // колодки не попали в отфильтрованный результат
+    expect(articles).not.toContain('04465-33470 (TRW)');
+  });
+
+  it('если наименование не совпало — поясняет это и не показывает лишние товары', async () => {
+    const r = await unifiedSearch(db, { q: 'NZE141-6012345', part: 'радиатор', limit: 60 });
+    expect(r.kind).toBe('vehicle');
+    expect(r.total).toBe(0);
+    expect(r.vehicle?.notes.join(' ')).toContain('ничего не найдено');
   });
 });
 
@@ -139,6 +160,14 @@ describe('единый поиск: номер детали и аналоги', (
     expect(r.kind).toBe('part');
     expect(r.total).toBe(2);
   });
+
+  it('фильтрует результаты по номеру по наименованию запчасти', async () => {
+    const r = await unifiedSearch(db, { q: '12361-54111', part: 'NOK' });
+    expect(r.kind).toBe('part');
+    expect(r.total).toBe(1);
+    expect(r.items[0].brandName).toBe('NOK');
+    expect(r.part).toBe('NOK');
+  });
 });
 
 describe('единый поиск: наименование и валидация', () => {
@@ -148,6 +177,14 @@ describe('единый поиск: наименование и валидаци�
     expect(r.total).toBe(1);
     expect(r.items[0].article).toBe('04465-33470 (TRW)');
     expect(r.items[0].matchType).toBe('text');
+  });
+
+  it('ищет по одному наименованию, если основное поле пустое', async () => {
+    const r = await unifiedSearch(db, { q: '', part: 'колодки' });
+    expect(r.kind).toBe('text');
+    expect(r.query).toBe('колодки');
+    expect(r.total).toBe(1);
+    expect(r.items[0].article).toBe('04465-33470 (TRW)');
   });
 
   it('отклоняет пустой и слишком короткий запрос', async () => {
@@ -185,5 +222,19 @@ describe('GET /api/search', () => {
     const bad = await request(app).get('/api/search').query({ q: '' });
     expect(bad.status).toBe(400);
     expect(bad.body.code).toBe('INVALID_QUERY');
+  });
+
+  it('принимает наименование запчасти (part) вместе с номером кузова и отдельно', async () => {
+    const vehicle = await request(app)
+      .get('/api/search')
+      .query({ q: 'NZE141-6012345', part: 'колодки' });
+    expect(vehicle.status).toBe(200);
+    expect(vehicle.body.kind).toBe('vehicle');
+    expect(vehicle.body.items.map((i: any) => i.article)).toEqual(['04465-33470 (TRW)']);
+
+    const onlyPart = await request(app).get('/api/search').query({ part: 'колодки' });
+    expect(onlyPart.status).toBe(200);
+    expect(onlyPart.body.kind).toBe('text');
+    expect(onlyPart.body.total).toBe(1);
   });
 });

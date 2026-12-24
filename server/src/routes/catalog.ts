@@ -38,6 +38,7 @@ export function createCatalogRouter(db: Db): Router {
     rateLimit({ windowMs: 60 * 1000, max: 180, message: 'Слишком много запросов поиска. Подождите минуту.' }),
     async (req, res) => {
       const q = typeof req.query.q === 'string' ? req.query.q : '';
+      const part = typeof req.query.part === 'string' ? req.query.part : '';
       const brandsRaw = typeof req.query.brands === 'string' ? req.query.brands : '';
       const brands = brandsRaw
         .split(',')
@@ -48,6 +49,7 @@ export function createCatalogRouter(db: Db): Router {
       res.json(
         await unifiedSearch(db, {
           q,
+          part,
           brands,
           page: Number.isFinite(page) ? page : undefined,
           limit: Number.isFinite(limit) ? limit : undefined,

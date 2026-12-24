@@ -200,6 +200,7 @@ export const api = {
   /** Единый поиск: номер детали (артикул/OEM/кросс), VIN, номер кузова или наименование. */
   unifiedSearch: (p: {
     q: string;
+    part?: string;
     brands?: number[];
     page?: number;
     limit?: number;
@@ -209,6 +210,7 @@ export const api = {
     request<UnifiedSearchResult>(
       `/api/search${buildQuery({
         q: p.q,
+        part: p.part?.trim() || undefined,
         brands: p.brands && p.brands.length ? p.brands.join(',') : undefined,
         page: p.page && p.page > 1 ? p.page : undefined,
         limit: p.limit,
