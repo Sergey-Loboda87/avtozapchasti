@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { CategoryTree } from '../components/CategoryTree';
-import { SearchForm } from '../components/SearchForm';
-import { useAsync } from '../hooks';
+import { CategoryTree } from './CategoryTree';
 import type { CategoryNode, UnifiedSearchItem, UnifiedSearchResult, UnifiedSearchVehicle } from '../types';
 import { formatPrice } from '../utils';
 
@@ -173,21 +171,37 @@ function VehicleBanner({
         </div>
       )}
 
+      {vehicle.catalogs.length > 0 && (
+        <div className="rsearch-catalogs">
+          <div className="rsearch-catalogs__title">Каталоги запчастей для этого автомобиля</div>
+          <div className="rsearch-catalogs__list">
+            {vehicle.catalogs.map((c) => (
+              <a
+                key={c.id}
+                className={`btn btn--sm ${c.primary ? 'btn--primary' : 'btn--ghost'}`}
+                href={c.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={c.description}
+              >
+                {c.kind === 'decoder' ? 'Декодер: ' : ''}
+                {c.name} ↗
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="rsearch-vehicle__actions">
         <Link to={vehicle.selectionUrl} className="btn btn--ghost btn--sm">
           Все запчасти по этому автомобилю →
         </Link>
-        {vehicle.catalogs.map((c) => (
-          <a key={c.id} className="btn btn--ghost btn--sm" href={c.url} target="_blank" rel="noopener noreferrer">
-            {c.name} ↗
-          </a>
-        ))}
       </div>
     </div>
   );
 }
 
-interface SearchViewProps {
+interface UnifiedSearchResultsProps {
   q: string;
   part: string;
   modId: number | null;
@@ -197,7 +211,7 @@ interface SearchViewProps {
   onChooseChassis: (id: number) => void;
 }
 
-function SearchView({ q, part, modId, chassisId, categories, onChooseMod, onChooseChassis }: SearchViewProps) {
+export function UnifiedSearchResults({ q, part, modId, chassisId, categories, onChooseMod, onChooseChassis }: UnifiedSearchResultsProps) {
   const [result, setResult] = useState<UnifiedSearchResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -400,7 +414,7 @@ function SearchView({ q, part, modId, chassisId, categories, onChooseMod, onChoo
                 <div className="rsearch-suggestions__title">Возможно, вы имели ввиду это</div>
                 <div className="rsearch-suggestions__list">
                   {result.suggestions.map((s) => (
-                    <Link key={s.value} to={`/search?q=${encodeURIComponent(s.value)}`} className="search-example">
+                    <Link key={s.value} to={`/?q=${encodeURIComponent(s.value)}`} className="search-example">
                       {s.label}
                       {s.count ? ` (${s.count})` : ''}
                     </Link>
@@ -469,7 +483,7 @@ function SearchView({ q, part, modId, chassisId, categories, onChooseMod, onChoo
                   <div className="search-start__examples">
                     <span className="muted">Попробуйте, например:</span>
                     {EXAMPLES.map((ex) => (
-                      <Link key={ex} to={`/search?q=${encodeURIComponent(ex)}`} className="search-example">
+                      <Link key={ex} to={`/?q=${encodeURIComponent(ex)}`} className="search-example">
                         {ex}
                       </Link>
                     ))}
@@ -479,91 +493,6 @@ function SearchView({ q, part, modId, chassisId, categories, onChooseMod, onChoo
             )}
           </div>
         </div>
-      )}
-    </div>
-  );
-}
-
-export function SearchPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const categoriesRef = useAsync(() => api.categories(), 'categories');
-  const categories = categoriesRef.data?.items ?? [];
-  const q = (searchParams.get('q') ?? '').trim();
-  const part = (searchParams.get('part') ?? '').trim();
-  const parseId = (raw: string | null): number | null => {
-    if (!raw) return null;
-    const n = Number(raw);
-    return Number.isInteger(n) && n > 0 ? n : null;
-  };
-  const modId = parseId(searchParams.get('mod'));
-  const chassisId = parseId(searchParams.get('chassis'));
-  const hasQuery = !!(q || part);
-
-  const onChooseMod = (id: number) => {
-    const next = new URLSearchParams(searchParams);
-    next.set('mod', String(id));
-    next.delete('chassis');
-    setSearchParams(next);
-  };
-
-  const onChooseChassis = (id: number) => {
-    const next = new URLSearchParams(searchParams);
-    next.set('chassis', String(id));
-    next.delete('mod');
-    setSearchParams(next);
-  };
-
-  return (
-    <div className="search-page">
-      <div className="page-head">
-        <h1>Поиск запчастей</h1>
-        <p className="muted">
-          Номер детали (артикул, OEM или кросс-номер), VIN, номер кузова или наименование запчасти — всё в одном окне.
-        </p>
-      </div>
-
-      <div className="card card--flat search-panel">
-        <SearchForm initial={q} initialPart={part} variant={hasQuery ? 'page' : 'large'} />
-        {!hasQuery && (
-          <>
-            <div className="search-start__examples">
-              <span className="muted">Например:</span>
-              {EXAMPLES.map((ex) => (
-                <Link key={ex} to={`/search?q=${encodeURIComponent(ex)}`} className="search-example">
-                  {ex}
-                </Link>
-              ))}
-            </div>
-            <ul className="search-start__hints muted">
-              <li>
-                <strong>Номер детали</strong> — артикул или OEM/кросс-номер: 20310FC000, 12361-21100, 334189.
-              </li>
-              <li>
-                <strong>Номер кузова</strong> — код и серия: SF5-055089, NZE141-6012345, DBA-NZE141-6012345.
-              </li>
-              <li>
-                <strong>VIN</strong> — 17 символов.
-              </li>
-              <li>
-                <strong>Наименование</strong> — «колодки тормозные», «амортизаторы»; можно указать вместе с номером
-                кузова или VIN, чтобы отфильтровать товары по виду запчасти.
-              </li>
-            </ul>
-          </>
-        )}
-      </div>
-
-      {hasQuery && (
-        <SearchView
-          key={`${q}|${part}|${modId ?? ''}|${chassisId ?? ''}`}
-          q={q}
-          part={part}
-          modId={modId}
-          chassisId={chassisId}
-          categories={categories}
-          onChooseMod={onChooseMod}
-          onChooseChassis={onChooseChassis}
-        />
       )}
     </div>
   );

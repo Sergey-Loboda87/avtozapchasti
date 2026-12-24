@@ -5,6 +5,8 @@ import { CategoryTree } from '../components/CategoryTree';
 import { Filters, type FilterValues } from '../components/Filters';
 import { Pagination } from '../components/Pagination';
 import { ProductCard } from '../components/ProductCard';
+import { SearchForm } from '../components/SearchForm';
+import { UnifiedSearchResults } from '../components/UnifiedSearchResults';
 import { useAsync } from '../hooks';
 import { plural } from '../utils';
 
@@ -24,6 +26,32 @@ export function HomePage() {
     [searchParams],
   );
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
+
+  // Единый поиск (артикул, OEM, VIN, номер кузова, наименование) — на этой же странице, что и каталог
+  const q = (searchParams.get('q') ?? '').trim();
+  const part = (searchParams.get('part') ?? '').trim();
+  const parsePositiveId = (raw: string | null): number | null => {
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  };
+  const modId = parsePositiveId(searchParams.get('mod'));
+  const chassisId = parsePositiveId(searchParams.get('chassis'));
+  const hasQuery = !!(q || part);
+
+  const onChooseMod = (id: number) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('mod', String(id));
+    next.delete('chassis');
+    setSearchParams(next);
+  };
+
+  const onChooseChassis = (id: number) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('chassis', String(id));
+    next.delete('mod');
+    setSearchParams(next);
+  };
 
   const refs = useAsync(async () => {
     const [categories, brands] = await Promise.all([api.categories(), api.brands()]);
@@ -91,15 +119,29 @@ export function HomePage() {
         </div>
         <div className="hero__vin card card--flat hero__search-cta">
           <h2>Поиск запчастей</h2>
-          <p className="muted">
-            Номер детали, VIN, номер кузова и наименование запчасти — в одном окне: результаты, аналоги, цены и наличие.
-          </p>
-          <Link to="/search" className="btn btn--primary btn--lg">
-            Открыть поиск запчастей →
-          </Link>
+          <SearchForm initial={q} initialPart={part} variant="large" />
         </div>
       </section>
 
+      {hasQuery && (
+        <section className="search-on-home" aria-label="Результаты поиска">
+          <div className="rsearch-back">
+            <Link to="/">← Вернуться в каталог</Link>
+          </div>
+          <UnifiedSearchResults
+            key={`${q}|${part}|${modId ?? ''}|${chassisId ?? ''}`}
+            q={q}
+            part={part}
+            modId={modId}
+            chassisId={chassisId}
+            categories={categoryTree}
+            onChooseMod={onChooseMod}
+            onChooseChassis={onChooseChassis}
+          />
+        </section>
+      )}
+
+      {!hasQuery && (
       <section className="section" aria-labelledby="catalog-title">
         <div className={`catalog-layout${hasCategoryTree ? '' : ' catalog-layout--full'}`}>
           {hasCategoryTree && (
@@ -160,6 +202,7 @@ export function HomePage() {
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }

@@ -47,7 +47,7 @@ describe('единый поиск: номер кузова и VIN', () => {
     expect(r.vehicle?.kind).toBe('frame');
     expect(r.vehicle?.status).toBe('resolved');
     expect(r.vehicle?.title).toContain('Toyota Corolla Axio');
-    expect(r.vehicle?.selectionUrl).toBe('/search?q=NZE141-6012345');
+    expect(r.vehicle?.selectionUrl).toBe('/?q=NZE141-6012345');
     expect(r.totalAll).toBeGreaterThanOrEqual(4);
     expect(r.total).toBe(r.totalAll);
     expect(r.items.length).toBe(2);

@@ -14,7 +14,7 @@ const MAX_PART_LEN = 80;
 /**
  * Единая форма поиска: номер детали (артикул / OEM / кросс-номер), VIN, номер кузова
  * или наименование запчасти + необязательное уточнение по наименованию запчасти.
- * Все результаты открываются в одном окне — /search.
+ * Все результаты открываются в одном окне на главной странице (вместе с каталогом).
  */
 export function SearchForm({ initial = '', initialPart = '', variant = 'large' }: Props) {
   const navigate = useNavigate();
@@ -72,7 +72,7 @@ export function SearchForm({ initial = '', initialPart = '', variant = 'large' }
     if (main) next.set('q', main);
     if (partVal) next.set('part', partVal);
     setSuggestOpen(false);
-    navigate(`/search?${next.toString()}`);
+    navigate(`/?${next.toString()}`);
   };
 
   return (

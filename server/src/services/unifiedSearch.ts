@@ -533,7 +533,7 @@ function buildVehicleMeta(selection: VinSelectionResult): UnifiedSearchVehicle {
     if (generation) title += ` (${generation})`;
     if (years) title += `, ${years}`;
   }
-  const selectionUrl = `/search?q=${encodeURIComponent(selection.vin)}`;
+  const selectionUrl = `/?q=${encodeURIComponent(selection.vin)}`;
   return {
     kind: selection.kind === 'vin' ? 'vin' : 'frame',
     input: selection.vin,

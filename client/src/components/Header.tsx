@@ -49,13 +49,6 @@ export function Header() {
               Каталог
             </NavLink>
             <NavLink
-              to="/search"
-              className={({ isActive }) => `nav__link${isActive ? ' nav__link--active' : ''}`}
-              onClick={close}
-            >
-              Поиск запчастей
-            </NavLink>
-            <NavLink
               to="/cart"
               className={({ isActive }) => `nav__link nav__link--cart${isActive ? ' nav__link--active' : ''}`}
               onClick={close}

@@ -14,8 +14,7 @@ export function Layout() {
             <strong>АвтоЗапчасти</strong> — подбор по VIN и по марке/модели/модификации.
           </div>
           <div className="footer__links">
-            <Link to="/">Каталог</Link>
-            <Link to="/search">Поиск запчастей</Link>
+            <Link to="/">Каталог и поиск</Link>
             <Link to="/cart">Корзина</Link>
             <Link to="/offline">Офлайн-режим</Link>
             <a href="/images/parts/credits.json" target="_blank" rel="noopener">
