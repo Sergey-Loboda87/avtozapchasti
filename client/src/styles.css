@@ -2963,3 +2963,10 @@ textarea.input {
     grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
   }
 }
+
+.hero--solo {
+  grid-template-columns: 1fr;
+}
+.hero--solo .hero__text {
+  max-width: 860px;
+}

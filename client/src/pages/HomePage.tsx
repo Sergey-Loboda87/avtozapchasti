@@ -5,7 +5,6 @@ import { CategoryTree } from '../components/CategoryTree';
 import { Filters, type FilterValues } from '../components/Filters';
 import { Pagination } from '../components/Pagination';
 import { ProductCard } from '../components/ProductCard';
-import { SearchForm } from '../components/SearchForm';
 import { UnifiedSearchResults } from '../components/UnifiedSearchResults';
 import { useAsync } from '../hooks';
 import { plural } from '../utils';
@@ -134,17 +133,13 @@ export function HomePage() {
 
   return (
     <div>
-      <section className="hero">
+      <section className="hero hero--solo">
         <div className="hero__text">
           <h1>Запчасти для вашего автомобиля — точно и быстро</h1>
           <p>
-            Найдите деталь по номеру (артикул, OEM или кросс-номер), VIN, номеру кузова или наименованию в едином окне
-            поиска либо просмотрите каталог магазина.
+            Найдите деталь по номеру (артикул, OEM или кросс-номер) или наименованию в поиске каталога ниже, а по
+            номеру кузова или VIN — в поле «Каталоги». Поиск, каталог и схемы — на одной странице.
           </p>
-        </div>
-        <div className="hero__vin card card--flat hero__search-cta">
-          <h2>Поиск запчастей</h2>
-          <SearchForm initial={q} initialPart={part} variant="large" />
         </div>
       </section>
 
