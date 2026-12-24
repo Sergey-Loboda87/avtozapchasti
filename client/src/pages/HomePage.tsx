@@ -41,6 +41,11 @@ export function HomePage() {
 
   // Поле «Каталоги»: ввод номера кузова/VIN открывает каталог со схемами узлов
   const [catalogInput, setCatalogInput] = useState(catalogMode ? q : '');
+  // Блок «Товары в наличии»: сколько карточек показано (увеличивается на этой же странице)
+  const [inStockLimit, setInStockLimit] = useState(8);
+  useEffect(() => {
+    setInStockLimit(8);
+  }, [values.categoryId, values.brandId, values.priceMin, values.priceMax, values.sort, values.inStock]);
   useEffect(() => {
     if (catalogMode) setCatalogInput(q);
   }, [catalogMode, q]);
@@ -111,6 +116,35 @@ export function HomePage() {
     });
   }, queryKey);
 
+  // Товары в наличии (между блоком «Каталоги» и каталогом); обновляются при выборе фильтров на этой же странице
+  const inStockKey = useMemo(() => {
+    const sp = new URLSearchParams();
+    if (values.categoryId) sp.set('categoryId', String(values.categoryId));
+    if (values.brandId) sp.set('brandId', String(values.brandId));
+    if (values.priceMin) sp.set('priceMin', values.priceMin);
+    if (values.priceMax) sp.set('priceMax', values.priceMax);
+    if (values.sort && values.sort !== 'default') sp.set('sort', values.sort);
+    sp.set('limit', String(inStockLimit));
+    sp.set('hidden', hasQuery ? '1' : '0');
+    return sp.toString();
+  }, [values.categoryId, values.brandId, values.priceMin, values.priceMax, values.sort, inStockLimit, hasQuery]);
+
+  const inStockProducts = useAsync(() => {
+    if (hasQuery) {
+      return Promise.resolve({ items: [], total: 0, page: 1, limit: inStockLimit, pages: 1 });
+    }
+    return api.products({
+      categoryId: values.categoryId,
+      brandId: values.brandId,
+      priceMin: values.priceMin !== '' ? Number(values.priceMin) : null,
+      priceMax: values.priceMax !== '' ? Number(values.priceMax) : null,
+      inStock: true,
+      sort: values.sort && values.sort !== 'default' ? values.sort : 'stock',
+      page: 1,
+      limit: inStockLimit,
+    });
+  }, inStockKey);
+
   const updateParams = (patch: Partial<FilterValues> & { page?: number }) => {
     const next = new URLSearchParams(searchParams);
     const merged: Record<string, unknown> = { ...values, ...patch };
@@ -124,10 +158,11 @@ export function HomePage() {
     const nextPage = patch.page ?? (Object.keys(patch).some((k) => k !== 'page') ? 1 : page);
     if (nextPage > 1) next.set('page', String(nextPage));
     else next.delete('page');
-    setSearchParams(next, { replace: false });
+    setSearchParams(next, { replace: true });
   };
 
   const data = products.data;
+  const inStockData = inStockProducts.data;
   const categoryTree = refs.data?.categoryTree ?? [];
   const hasCategoryTree = categoryTree.length > 0;
 
@@ -176,6 +211,59 @@ export function HomePage() {
         </div>
       </section>
 
+      {!hasQuery && (
+        <>
+          <Filters values={values} brands={refs.data?.brands ?? []} onChange={(patch) => updateParams(patch)} />
+
+          <section className="section in-stock-section" aria-labelledby="in-stock-title">
+            <div className="section__head">
+              <h2 id="in-stock-title">Товары в наличии</h2>
+              {inStockData && (
+                <span className="muted">
+                  {inStockData.total} {plural(inStockData.total, 'товар', 'товара', 'товаров')}
+                </span>
+              )}
+            </div>
+
+            {inStockProducts.error && (
+              <div className="alert alert--error" role="alert">
+                {inStockProducts.error}{' '}
+                <button type="button" className="btn btn--ghost btn--sm" onClick={inStockProducts.reload}>
+                  Повторить
+                </button>
+              </div>
+            )}
+
+            {inStockProducts.loading && !inStockData && <div className="loading">Загрузка товаров в наличии…</div>}
+
+            {inStockData && inStockData.items.length === 0 && (
+              <div className="empty-state">По выбранным фильтрам товаров в наличии нет.</div>
+            )}
+
+            {inStockData && inStockData.items.length > 0 && (
+              <>
+                <div className={`grid${inStockProducts.loading ? ' grid--loading' : ''}`}>
+                  {inStockData.items.map((p) => (
+                    <ProductCard key={p.id} product={p} />
+                  ))}
+                </div>
+                {inStockData.items.length < inStockData.total && inStockLimit < 48 && (
+                  <div className="load-more">
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      onClick={() => setInStockLimit((v) => (v < 24 ? 24 : 48))}
+                    >
+                      Показать ещё
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </>
+      )}
+
       {hasQuery && (
         <section className="search-on-home" aria-label="Результаты поиска">
           <div className="rsearch-back">
@@ -218,8 +306,6 @@ export function HomePage() {
                 </span>
               )}
             </div>
-
-            <Filters values={values} brands={refs.data?.brands ?? []} onChange={(patch) => updateParams(patch)} />
 
             {products.error && (
               <div className="alert alert--error" role="alert">

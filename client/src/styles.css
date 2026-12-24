@@ -2970,3 +2970,7 @@ textarea.input {
 .hero--solo .hero__text {
   max-width: 860px;
 }
+
+.in-stock-section {
+  margin-bottom: 26px;
+}
