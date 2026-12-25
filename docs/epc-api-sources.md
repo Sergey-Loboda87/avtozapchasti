@@ -238,7 +238,44 @@
 
 ---
 
-## 5. Источники (проверены 26.12.2026)
+## 5. Выгрузка баз для локального использования («скачать каталог»)
+
+Полноценный OEM-EPC со схемами (как у Amayama) в открытом доступе скачать нельзя; у API-провайдеров
+(SoloCatalog, plan.parts, GOODVIN, Laximo, Acat, NLA24) выгрузка базы не предусмотрена — только API/виджет
+с лимитами (кэширование — в рамках договора, без массовой выгрузки и перепродажи).
+
+**FAPI продаёт базы целиком для загрузки в свою СУБД** (SQL-дамп/архив, DDL для MySQL/PostgreSQL,
+текстовые файлы, открываются в Excel; после оплаты — ссылка на скачивание):
+
+| База FAPI | Объём | Цена | Обновления |
+|---|---|---|---|
+| База кроссов | >1 146 млн записей | 62 000 ₽ (бренд — 1 000 ₽, марка — 5 000 ₽) | 1 000 ₽/мес (для полного архива) |
+| Каталог по марке автомобиля | марка → модель → модификация → узел → детали | 150 000 ₽ (MySQL-данные) | 25 000 ₽ |
+| База артикулов | >45 млн записей | 7 000 ₽ | — |
+| База применимости | применимость деталей к авто | 40 000 ₽ (проверка одного бренда — 3 000 ₽) | по подписке |
+| База фотографий | >14 млн изображений | 68 000 ₽ (30 брендов — 9 900 ₽, далее 330 ₽/бренд) | 1 200 ₽/мес; доступ через FTP |
+
+Ограничения: «Каталог по марке» FAPI — это подбор по маркам/моделям/модификациям/узлам и деталям
+с частью оригинальных номеров; полным перечнем OEM-деталей автомобиля он не является, взрыв-схем нет
+(есть фото деталей). Бесплатные образцы баз на GitHub (до 10 кроссов по 1 133 брендам; 100 артикулов
+по 2 641 бренду) — **только для ознакомления**, использовать их в работе/на сайте/в учётной программе
+нельзя (DATA-LICENSE.md).
+
+**EPC System (epc-system.ru)** — офлайн-комплекты заводских дилерских EPC (Toyota/Lexus, Nissan FAST,
+Mitsubishi ASA, Mazda, Honda, Daihatsu и др.) на виртуализации, работают без интернета; это программы,
+а не CSV/JSON/SQL, а лицензионный статус таких сборок сомнителен — для публичного сайта не рекомендуется.
+
+**ABCP** выгрузку базы не предлагает (только REST API и годовой контракт) — уточнять у менеджера.
+Открытые данные: JDM chassis codes (уже используется, CC BY 4.0), NHTSA vPIC (VIN). Дампы TecDoc
+на GitHub/форумах — нелицензионные, использовать рискованно.
+
+**Вывод:** если нужно именно «скачать и читать у себя» — это FAPI (кроссы + каталог по маркам, SQL/Excel),
+но без схем и с неполным OEM-перечнем. Для полноценного EPC со схемами «как Amayama» — только API/виджет
+(plan.parts для Toyota/Lexus, GOODVIN/SoloCatalog для остальных JDM).
+
+---
+
+## 6. Источники (проверены 26.12.2026)
 
 - SoloCatalog API: https://solocatalog.com/api-docs.html , тарифы: https://solocatalog.com/pricing
 - plan.parts: OEM-каталог по VIN (бета) — https://plan.parts/ru/blog/oem-catalog-by-vin-beta ,
@@ -248,7 +285,10 @@
 - Acat.Online: https://acat.online/ , API: https://acat.online/api2
 - NLA24: https://nla24.ru/price , документация API: https://api.nla24.ru/documentation/
 - FAPI: https://fapi.iisis.ru/api-dostup , https://fapi.iisis.ru/api-server-kataloga-avtozapchastey ,
-  OpenAPI: https://github.com/fapi-dev/catalog-openapi
+  OpenAPI: https://github.com/fapi-dev/catalog-openapi ; базы целиком: https://fapi.iisis.ru/baza-krossov-fapi ,
+  https://fapi.iisis.ru/katalog-avtozapchastej-po-marke-avtomobilya ,
+  https://fapi.iisis.ru/baza-artikulov-avtozapchastej , https://fapi.iisis.ru/baza-primenimosti-avtozapchastej ,
+  https://fapi.iisis.ru/baza-fotografij-avtozapchastej , https://fapi.iisis.ru/kak-proiskhodit-peredacha-arhiva-bazy
 - PARTSAPI.RU: https://partsapi.ru/ , прайс: https://partsapi.ru/price/list
 - ABCP Crossbase: https://www.abcp.ru/crossbase
 - Обзор интеграции Laximo/Acat/NLA24: https://www.compo.ru/blog/umnyy-poisk-avtozapchastey-integraciya-laximo-acat-i-nla24/
