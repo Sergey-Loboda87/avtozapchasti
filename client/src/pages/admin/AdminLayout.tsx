@@ -40,6 +40,9 @@ export function AdminLayout() {
               <span className="admin__bell-badge">{newOrdersCount > 99 ? '99+' : newOrdersCount}</span>
             )}
           </a>
+          <a className="btn btn--ghost btn--sm" href="/manager">
+            Рабочее место ↗
+          </a>
           <a className="btn btn--ghost btn--sm" href="/orders" target="_blank" rel="noopener noreferrer">
             Окно заказов ↗
           </a>

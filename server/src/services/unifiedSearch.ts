@@ -388,6 +388,30 @@ async function findPartMatches(db: Queryable, norm: string): Promise<PartMatches
     [norm],
   );
 
+  // товары по сохранённым кроссам OEM ↔ аналог (и по прямой привязке кросса к товару)
+  const crossRows = await db.query(
+    `WITH related AS (
+       SELECT cross_norm AS norm, cross_number AS display FROM oem_cross_refs WHERE oem_norm = $1 AND cross_norm <> $1
+       UNION
+       SELECT oem_norm AS norm, oem_number AS display FROM oem_cross_refs WHERE cross_norm = $1 AND oem_norm <> $1
+     )
+     SELECT ${SEARCH_PRODUCT_COLUMNS}, rel.display AS "matchedRef"
+     FROM related rel
+     JOIN product_oem_refs r ON r.oem_number_norm = rel.norm
+     JOIN products p ON p.id = r.product_id
+     JOIN brands b ON b.id = p.brand_id
+     JOIN categories c ON c.id = p.category_id
+     UNION
+     SELECT ${SEARCH_PRODUCT_COLUMNS},
+            CASE WHEN cr.oem_norm = $1 THEN cr.cross_number ELSE cr.oem_number END AS "matchedRef"
+     FROM oem_cross_refs cr
+     JOIN products p ON p.id = cr.product_id
+     JOIN brands b ON b.id = p.brand_id
+     JOIN categories c ON c.id = p.category_id
+     WHERE cr.product_id IS NOT NULL AND (cr.oem_norm = $1 OR cr.cross_norm = $1)`,
+    [norm],
+  );
+
   const primary = new Map<number, RankEntry>();
   const partial = new Map<number, RankEntry>();
   const put = (map: Map<number, RankEntry>, row: any, rank: number, matchedNumber: string | null) => {
@@ -413,6 +437,10 @@ async function findPartMatches(db: Queryable, norm: string): Promise<PartMatches
     const rank = Math.min(...ranks);
     const map = rank <= 1 ? primary : partial;
     put(map, row, rank, null);
+  }
+
+  for (const row of crossRows.rows) {
+    put(primary, row, 0, String(row.matchedRef ?? ''));
   }
 
   // товар, найденный и точно, и частично, остаётся только в основном списке

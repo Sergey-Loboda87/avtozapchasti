@@ -3,6 +3,7 @@ import type {
   AuthUser,
   ChassisCodeInfo,
   CategoryNode,
+  CrossRefInfo,
   ImportLog,
   ImportReport,
   ModInfo,
@@ -420,5 +421,15 @@ export const api = {
   /** Смена статуса: assembled — «Заказ собран», issued — «Заказ выдан» */
   updateOrderStatus: (id: number, status: 'assembled' | 'issued') =>
     request<{ id: number; status: string }>(`/api/admin/orders/${id}/status`, { method: 'PATCH', body: { status }, auth: true }),
+
+  // --- кроссы OEM-номеров (рабочее место менеджера) ---
+  crossRefs: (q = '', page = 1, limit = 20) =>
+    request<{ items: CrossRefInfo[]; total: number; page: number; limit: number; pages: number }>(
+      `/api/admin/cross-refs${buildQuery({ q, page, limit })}`,
+      { auth: true },
+    ),
+  createCrossRef: (body: Record<string, unknown>) =>
+    request<CrossRefInfo>('/api/admin/cross-refs', { method: 'POST', body, auth: true }),
+  deleteCrossRef: (id: number) => request<void>(`/api/admin/cross-refs/${id}`, { method: 'DELETE', auth: true }),
 };
 

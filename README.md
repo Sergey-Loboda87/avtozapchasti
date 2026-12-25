@@ -65,6 +65,7 @@
   к её товарам и подгруппам без собственной фотографии и показывается в плитках видов и карточках каталога.
 - Справочники: бренды, категории (иерархия), марки, модели, модификации.
 - **Окно заказов** (отдельно от админ-панели, `/orders`): колокольчик с количеством новых заказов (опрос каждые 15 с), кнопки «Заказ собран» и «Заказ выдан» (вторая активна после сборки), статусы «Новый» → «Заказ собран» → «Заказ выдан», автообновление списка.
+- **Рабочее место менеджера** (`/manager`, вход под менеджером или администратором, ссылка «Рабочее место» в админ-панели): номер кузова/VIN → ссылки на каталоги производителя; проверка OEM-/кросс-номера по нашей базе (цена, наличие, товары, найденные через сохранённые кроссы) с кнопкой «Связать с товаром»; сохранение кроссов «OEM ↔ аналог/замена» (бренд, артикул, тип связи, примечание, необязательная привязка к товару) и справочник кроссов с поиском и удалением; ссылки на внешние каталоги (Amayama, Росско, Дром, PartSouq) для поиска аналогов. Сохранённые кроссы учитываются в поиске по OEM и в едином поиске: OEM-номер из каталога находит наш товар по связанному номеру.
 
 **PWA**
 - Манифест (имя, иконки, `display: standalone`, `orientation`, `theme_color`), service worker (Workbox):
@@ -109,8 +110,9 @@ server/                 API-сервер
       selection.ts      алгоритм подбора по VIN / номеру кузова и по наименованию
       unifiedSearch.ts  единый поиск (номер детали / VIN / кузов / наименование): совпадения, аналоги, бренды, частичные
       catalog.ts        каталог, карточка товара, товары модификации, справочники
+      crossRefs.ts      справочник кроссов OEM ↔ аналог: список, сохранение, поиск связанных номеров
       report.ts         выгрузка отчёта в XLSX/CSV
-    routes/             auth, catalog, orders, admin/import, admin/products, admin/directories, admin/categoryImages
+    routes/             auth, catalog, orders, admin/import, admin/products, admin/directories, admin/categoryImages, admin/crossRefs
     middleware/         auth (JWT, роли), error, rateLimit
   scripts/make-sample-xlsx.ts   генератор примеров прайсов
   data-sources/         jdm-chassis-codes.json (реестр кодов кузова JDM Imports 101, CC BY 4.0) и README с атрибуцией
@@ -121,9 +123,9 @@ server/                 API-сервер
   scripts/backfill-oem-numbers.ts   заполнение oem_number у уже загруженных товаров из артикулов «НОМЕР (БРЕНД)»
   scripts/reclassify-categories.ts  переклассификация товаров из «Без категории» по видам запчастей
   scripts/assign-images.ts          простановка типовых фотографий уже загруженным товарам
-  tests/                модульные и интеграционные тесты (165 тестов)
+  tests/                модульные и интеграционные тесты (177 тестов)
 client/                 PWA-фронтенд
-  src/pages/            главная (каталог + поиск), товар, корзина, оформление, офлайн, админка
+  src/pages/            главная (каталог + поиск), товар, корзина, оформление, офлайн, рабочее место менеджера, админка
   src/components/       шапка, форма поиска, результаты поиска, дерево категорий, карточка товара, фильтры
   src/store/            корзина и авторизация (Context + localStorage)
   public/images/parts/  56 типовых фотографий видов запчастей и credits.json (автор, лицензия, источник)
@@ -433,7 +435,7 @@ VIN-номер или номер кузова автомобиля.».
 | `GET /api/catalog/mods/:id` | Модификация |
 | `GET /api/selection/mods/:id/products` | Товары, подходящие к модификации (фильтры как у каталога) |
 | `POST /api/selection/vin` | Подбор по VIN **или номеру кузова**: `{ "vin" \| "query": "...", "modId"?: number, "chassisId"?: number }`. 17 символов — VIN (`kind: "vin"`); иначе frame `[префикс-]КОД[-СЕРИЯ]` (`kind: "frame"`, `matched` — марка/модель/поколение/годы/источник, `products[].match.source` = `chassis` или `modification`, `catalogs` — ссылки на внешние онлайн-каталоги по регламенту: Amayama, ARIMAS, Autocompas, PartSouq, JP Sheet). Неизвестный код — `status: "unrecognized"` (200), некорректный формат — 400 `INVALID_VEHICLE_ID` |
-| `GET /api/selection/oem?q=` | Поиск товаров по OEM-номеру или кросс-номеру из оригинального каталога (регламент подбора по номеру кузова, шаги 4–6): номер нормализуется (без дефисов/пробелов), ищется в `product_oem_refs` — точное совпадение, затем по началу/вхождению; ответ `{ query, normalized, total, items }`, у товаров `match.source: "oem"`, `match.oemNumber`/`match.oemNumbers` — совпавшие номера. Слишком короткий запрос (<4 символов) — 400 `INVALID_OEM` |
+| `GET /api/selection/oem?q=` | Поиск товаров по OEM-номеру или кросс-номеру из оригинального каталога (регламент подбора по номеру кузова, шаги 4–6): номер нормализуется (без дефисов/пробелов), ищется в `product_oem_refs` — точное совпадение, затем по началу/вхождению; дополнительно учитываются сохранённые кроссы (`oem_cross_refs`): номера-аналоги и товары, привязанные к кроссу. Ответ `{ query, normalized, total, items, crossRefs }`, у товаров `match.source: "oem"`, `match.oemNumber`/`match.oemNumbers` — совпавшие номера, `match.crossNumber` — номер-аналог, по которому сработал кросс. Слишком короткий запрос (<4 символов) — 400 `INVALID_OEM` |
 | `POST /api/orders` | Оформление заказа: `{ customerName, phone, email?, comment?, items: [{ productId, quantity }] }` |
 | `POST /api/auth/login`, `GET /api/auth/me` | Вход и профиль (JWT Bearer) |
 
@@ -456,6 +458,9 @@ VIN-номер или номер кузова автомобиля.».
 | `GET /api/admin/chassis-codes?q=` (admin, manager) | Поиск по справочнику кодов кузова (код, марка, модель, поколение, алиасы) |
 | `POST /api/admin/chassis-codes` (admin, manager) | Добавить код кузова вручную: `{ code, makeName, modelName, generation?, yearFrom?, yearTo?, aliases? }` — создаёт недостающие марку/модель и «модификацию поколения» |
 | `DELETE /api/admin/chassis-codes/:id` (admin, manager) | Удалить код кузова (модификация поколения удаляется, если на неё нет ссылок) |
+| `GET /api/admin/cross-refs?q=&page=&limit=` (admin, manager) | Список сохранённых кроссов OEM ↔ аналог с поиском по номерам, бренду и артикулу; ответ `{ items, total, page, limit, pages }` |
+| `POST /api/admin/cross-refs` (admin, manager) | Сохранить кросс: `{ oemNumber, crossNumber, relation?: "analog" \| "supersedes" \| "superseded_by", crossBrand?, crossArticle?, productId?, note? }`; дубликат связи — 409 `CROSS_REF_EXISTS` |
+| `DELETE /api/admin/cross-refs/:id` (admin, manager) | Удалить кросс |
 
 Ошибки возвращаются в формате `{ "error": "текст", "code"?: "..." }` с соответствующим HTTP-статусом.
 
@@ -496,9 +501,10 @@ VIN-номер или номер кузова автомобиля.».
 ## Тесты
 
 ```bash
-npm test             # 168 тестов: vitest, ~28 c
+npm test             # 177 тестов: vitest, ~32 c
 ```
 
+- `tests/crossRefs.test.ts` — справочник кроссов OEM ↔ аналог: поиск товара по OEM через сохранённый кросс (`searchProductsByOem` и единый поиск), привязка кросса к товару без OEM, удаление, валидация и дубликаты, HTTP-API `/api/admin/cross-refs` с проверкой ролей.
 - `tests/oemNumber.test.ts` — извлечение OEM-номера из артикулов «НОМЕР (БРЕНД)», списков кросс-номеров через `/` и `\`,
   буквы стороны L/R, отсев числовых внутренних кодов.
 - `tests/oemRefs.test.ts` — OEM-/кросс-номера из артикула/названия (Toyota/Nissan/Subaru/Honda/Mitsubishi/Mazda/Isuzu,

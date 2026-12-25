@@ -48,6 +48,8 @@ export interface SelectionMatch {
   oemNumber?: string | null;
   /** Все совпавшие OEM-/кросс-номера товара */
   oemNumbers?: string[];
+  /** Номер-аналог, по которому товар найден через сохранённый кросс */
+  crossNumber?: string | null;
   mod?: ModInfo | null;
   alsoByModification?: boolean;
 }
@@ -141,6 +143,29 @@ export interface OemSearchResult {
   normalized: string;
   total: number;
   items: SelectionProduct[];
+  /** Сохранённые кроссы, в которых участвует номер */
+  crossRefs: CrossRefInfo[];
+}
+
+/** Тип связи в справочнике кроссов */
+export type CrossRefRelation = 'analog' | 'supersedes' | 'superseded_by';
+
+/** Связь OEM-номер ↔ аналог/замена (справочник кроссов, рабочее место менеджера) */
+export interface CrossRefInfo {
+  id: number;
+  oemNumber: string;
+  oemNorm: string;
+  crossNumber: string;
+  crossNorm: string;
+  crossBrand: string | null;
+  crossArticle: string | null;
+  relation: CrossRefRelation;
+  productId: number | null;
+  productArticle: string | null;
+  productName: string | null;
+  note: string | null;
+  createdBy: string | null;
+  createdAt: string;
 }
 
 /** Подсказка «Возможно, вы имели ввиду это» */

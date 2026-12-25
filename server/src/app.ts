@@ -12,6 +12,7 @@ import { createImportRouter } from './routes/admin/import.js';
 import { createAdminProductsRouter } from './routes/admin/products.js';
 import { createCategoryImagesRouter } from './routes/admin/categoryImages.js';
 import { createAdminChassisCodesRouter } from './routes/admin/chassisCodes.js';
+import { createAdminCrossRefsRouter } from './routes/admin/crossRefs.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createCatalogRouter } from './routes/catalog.js';
 import { createOrdersRouter } from './routes/orders.js';
@@ -75,6 +76,7 @@ export function createApp(db: Db): express.Express {
   app.use('/api/admin', createImportRouter(db));
   app.use('/api/admin', createCategoryImagesRouter(db));
   app.use('/api/admin', createAdminChassisCodesRouter(db));
+  app.use('/api/admin', createAdminCrossRefsRouter(db));
   app.use('/api/admin', createAdminProductsRouter(db));
   app.use('/api/admin', createAdminDirectoriesRouter(db));
 

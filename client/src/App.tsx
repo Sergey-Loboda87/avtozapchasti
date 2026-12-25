@@ -3,6 +3,7 @@ import { Layout } from './components/Layout';
 import { CartPage } from './pages/CartPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { HomePage } from './pages/HomePage';
+import { ManagerWorkplace } from './pages/ManagerWorkplace';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OfflinePage } from './pages/OfflinePage';
 import { OrdersWindow } from './pages/OrdersWindow';
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="/offline" element={<OfflinePage />} />
 
         <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/manager" element={<ManagerWorkplace />} />
         <Route path="/orders" element={<OrdersWindow />} />
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<Navigate to="/admin/import" replace />} />

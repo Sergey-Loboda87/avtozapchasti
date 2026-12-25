@@ -252,3 +252,32 @@ CREATE TABLE IF NOT EXISTS car_chassis_codes (
 CREATE UNIQUE INDEX IF NOT EXISTS car_chassis_codes_code_make_uq ON car_chassis_codes (lower(code), lower(make_name));
 CREATE INDEX IF NOT EXISTS car_chassis_codes_make_idx ON car_chassis_codes (make_id);
 CREATE INDEX IF NOT EXISTS car_chassis_codes_model_idx ON car_chassis_codes (model_id);
+
+-- ---------------------------------------------------------------------------
+-- Кроссы OEM-номеров: связи «оригинальный номер ↔ аналог/замена», которые
+-- менеджер сохраняет в рабочем месте подбора. По ним OEM-номер из каталога
+-- находит товары нашей базы, даже если самого номера в прайсах нет.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS oem_cross_refs (
+  id            SERIAL PRIMARY KEY,
+  -- номера как их ввели (с дефисами и т. п.)
+  oem_number    VARCHAR(64) NOT NULL,
+  -- нормализованные номера без разделителей в верхнем регистре
+  oem_norm      VARCHAR(64) NOT NULL,
+  cross_number  VARCHAR(64) NOT NULL,
+  cross_norm    VARCHAR(64) NOT NULL,
+  cross_brand   VARCHAR(150),
+  cross_article VARCHAR(150),
+  -- analog — взаимозаменяемый аналог; supersedes — новый номер заменяет старый (oem → cross);
+  -- superseded_by — старый номер заменён новым (cross заменяет oem)
+  relation      VARCHAR(20) NOT NULL DEFAULT 'analog' CHECK (relation IN ('analog', 'supersedes', 'superseded_by')),
+  -- товар нашей базы, к которому привязана связь (необязательно)
+  product_id    INTEGER REFERENCES products(id) ON DELETE SET NULL,
+  note          VARCHAR(300),
+  created_by    VARCHAR(100),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS oem_cross_refs_uq ON oem_cross_refs (oem_norm, cross_norm, relation);
+CREATE INDEX IF NOT EXISTS oem_cross_refs_oem_idx ON oem_cross_refs (oem_norm);
+CREATE INDEX IF NOT EXISTS oem_cross_refs_cross_idx ON oem_cross_refs (cross_norm);
+CREATE INDEX IF NOT EXISTS oem_cross_refs_product_idx ON oem_cross_refs (product_id);

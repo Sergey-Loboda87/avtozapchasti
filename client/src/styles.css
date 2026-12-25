@@ -3292,3 +3292,79 @@ textarea.input {
   padding: 8px 10px;
   font-size: 0.82rem;
 }
+
+/* --------------------- Рабочее место менеджера --------------------------- */
+
+.mgr-section {
+  margin-bottom: 18px;
+}
+.mgr-section h2 {
+  margin-top: 0;
+  font-size: 1.15rem;
+}
+.mgr-section h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+.mgr-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.mgr-notes {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.mgr-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mgr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.mgr-grid .field {
+  margin: 0;
+}
+.mgr-crosses {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+.mgr-list,
+.mgr-product-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mgr-list li,
+.mgr-product-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+.mgr-product-link {
+  margin-top: 12px;
+}
+.mgr-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mgr-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+}

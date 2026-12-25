@@ -1,6 +1,7 @@
 import type { Db, Queryable } from '../db.js';
 import { HttpError } from '../errors.js';
 import type { ModInfo, Product, SelectionProduct } from '../types.js';
+import { getCrossRefsForNumber, type CrossRefInfo } from './crossRefs.js';
 import { normalizeOemNumber } from './oemRefs.js';
 
 export const PRODUCT_SELECT = `
@@ -151,6 +152,8 @@ export interface OemSearchResult {
   normalized: string;
   total: number;
   items: SelectionProduct[];
+  /** Сохранённые кроссы, в которых участвует номер (запрос → аналог и обратно) */
+  crossRefs: CrossRefInfo[];
 }
 
 export interface PartSuggestion {
@@ -199,6 +202,14 @@ export async function searchProductsByOem(db: Queryable, rawQuery: string, limit
   }
   if (normalized.length > 40) throw new HttpError(400, 'Слишком длинный OEM-номер', undefined, 'INVALID_OEM');
 
+  const crossRefs = await getCrossRefsForNumber(db, normalized);
+  // связанные номера: запрос → аналог/замена и обратно (нормализованный → как показывать)
+  const related = new Map<string, string>();
+  for (const c of crossRefs) {
+    if (c.oemNorm === normalized && c.crossNorm !== normalized) related.set(c.crossNorm, c.crossNumber);
+    if (c.crossNorm === normalized && c.oemNorm !== normalized) related.set(c.oemNorm, c.oemNumber);
+  }
+
   const refs = await db.query<{ productId: number; oemNumber: string; rank: number }>(
     `SELECT r.product_id AS "productId", r.oem_number AS "oemNumber",
             CASE WHEN r.oem_number_norm = $1 THEN 0 WHEN r.oem_number_norm LIKE $1 || '%' THEN 1 ELSE 2 END AS rank
@@ -209,17 +220,46 @@ export async function searchProductsByOem(db: Queryable, rawQuery: string, limit
      ORDER BY rank, r.oem_number`,
     [normalized],
   );
-  if (!refs.rows.length) return { query, normalized, total: 0, items: [] };
 
-  const byProduct = new Map<number, { rank: number; numbers: string[] }>();
-  for (const r of refs.rows) {
-    const entry = byProduct.get(r.productId);
-    if (!entry) byProduct.set(r.productId, { rank: r.rank, numbers: [r.oemNumber] });
-    else {
-      if (r.rank < entry.rank) entry.rank = r.rank;
-      if (!entry.numbers.includes(r.oemNumber)) entry.numbers.push(r.oemNumber);
+  const byProduct = new Map<number, { rank: number; numbers: string[]; crossNumber: string | null }>();
+  const add = (productId: number, oemNumber: string, rank: number, crossNumber: string | null = null) => {
+    const entry = byProduct.get(productId);
+    if (!entry) {
+      byProduct.set(productId, { rank, numbers: [oemNumber], crossNumber });
+      return;
     }
+    if (rank < entry.rank) {
+      entry.rank = rank;
+      entry.crossNumber = crossNumber;
+    }
+    if (!entry.crossNumber && crossNumber) entry.crossNumber = crossNumber;
+    if (!entry.numbers.includes(oemNumber)) entry.numbers.push(oemNumber);
+  };
+
+  for (const r of refs.rows) add(r.productId, r.oemNumber, r.rank);
+
+  // товары по сохранённым кроссам: по номерам-аналогам нашей базы и по прямой привязке к товару
+  if (related.size) {
+    const norms = [...related.keys()];
+    const crossRows = await db.query<{ productId: number; oemNumber: string; norm: string }>(
+      `SELECT r.product_id AS "productId", r.oem_number AS "oemNumber", r.oem_number_norm AS norm
+       FROM product_oem_refs r
+       WHERE r.oem_number_norm = ANY($1::text[])`,
+      [norms],
+    );
+    for (const r of crossRows.rows) add(r.productId, r.oemNumber, 1, related.get(r.norm) ?? null);
   }
+  const linkedRows = await db.query<{ productId: number; number: string }>(
+    `SELECT c.product_id AS "productId",
+            CASE WHEN c.oem_norm = $1 THEN c.cross_number ELSE c.oem_number END AS number
+     FROM oem_cross_refs c
+     WHERE c.product_id IS NOT NULL AND (c.oem_norm = $1 OR c.cross_norm = $1)`,
+    [normalized],
+  );
+  for (const r of linkedRows.rows) add(r.productId, r.number, 1, r.number);
+
+  if (!byProduct.size) return { query, normalized, total: 0, items: [], crossRefs };
+
   const picked = [...byProduct.entries()].slice(0, limit);
   const ids = picked.map(([id]) => id);
   const rows = await db.query(`${PRODUCT_SELECT} WHERE p.id = ANY($1::int[])`, [ids]);
@@ -236,6 +276,7 @@ export async function searchProductsByOem(db: Queryable, rawQuery: string, limit
         priority: 0,
         oemNumber: entry.numbers[0] ?? null,
         oemNumbers: entry.numbers.slice(0, 10),
+        crossNumber: entry.crossNumber,
       },
     });
   }
@@ -247,7 +288,7 @@ export async function searchProductsByOem(db: Queryable, rawQuery: string, limit
     if (s) return s;
     return a.name.localeCompare(b.name, 'ru');
   });
-  return { query, normalized, total: items.length, items };
+  return { query, normalized, total: items.length, items, crossRefs };
 }
 
 export async function getProductDetail(db: Queryable, id: number): Promise<ProductDetail | null> {

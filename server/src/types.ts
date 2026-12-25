@@ -136,6 +136,8 @@ export interface SelectionMatch {
   oemNumber?: string | null;
   /** Все совпавшие OEM-/кросс-номера товара */
   oemNumbers?: string[];
+  /** Номер-аналог, по которому товар найден через сохранённый кросс (source='oem') */
+  crossNumber?: string | null;
   mod?: ModInfo | null;
   alsoByModification?: boolean;
 }
